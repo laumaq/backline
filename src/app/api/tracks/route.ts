@@ -1,12 +1,6 @@
-// \src\app\api\tracks\route.ts
-
-import { createClient } from '@supabase/supabase-js';
+// src/app/api/tracks/route.ts
+import { supabase } from '@/lib/supabase';
 import { NextResponse } from 'next/server';
-
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-);
 
 export async function POST(request: Request) {
   const formData = await request.formData();
@@ -14,7 +8,6 @@ export async function POST(request: Request) {
   const title = formData.get('title') as string;
   const recordingDate = formData.get('recordingDate') as string;
 
-  // Upload vers Supabase Storage
   const { data: uploadData, error: uploadError } = await supabase.storage
     .from('tracks')
     .upload(`${Date.now()}-${file.name}`, file);
@@ -23,7 +16,6 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: uploadError.message }, { status: 500 });
   }
 
-  // Sauvegarde en DB
   const { error: dbError } = await supabase.from('tracks').insert({
     title,
     file_url: uploadData.path,
