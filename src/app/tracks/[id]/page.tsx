@@ -114,13 +114,13 @@ export default function TrackPage() {
 
     Promise.all([
       import("wavesurfer.js"),
-      import("wavesurfer.js/dist/plugins/timeline"),
-      import("wavesurfer.js/dist/plugins/hover"),
+      import("wavesurfer.js/dist/plugins/timeline.esm.js"),
+      import("wavesurfer.js/dist/plugins/hover.esm.js"),
     ]).then(([WaveSurferMod, TimelineMod, HoverMod]) => {
       if (cancelled || !container.isConnected) return;
       const WaveSurfer = WaveSurferMod.default;
-      const Timeline = (TimelineMod as any).Timeline;
-      const Hover = (HoverMod as any).Hover;
+      const Timeline = TimelineMod.default;
+      const Hover = HoverMod.default;
 
       ws = WaveSurfer.create({
         container,
@@ -179,15 +179,19 @@ export default function TrackPage() {
       container?.removeEventListener("contextmenu", onContextMenu);
       markersHostRef.current?.remove();
       markersHostRef.current = null;
-      try {
-        ws?.destroy();
-      } catch {
-        /* ignore */
+      if (ws) {
+        const instance = ws;
+        Promise.resolve()
+          .then(() => instance.destroy())
+          .catch(() => {
+            /* AbortError attendu lors du démontage, ignoré */
+          });
       }
       ws = null;
       wsRef.current = null;
       zoomRef.current = 0;
-    };
+    };  
+
   }, [track]);
 
   // ---- Marqueurs "SoundCloud-like" : épingles sur l'onde ----
