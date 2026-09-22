@@ -1,4 +1,4 @@
-// \src\app\tracks\[id]\page.tsx
+// src/app/tracks/[id]/page.tsx
 
 "use client";
 
@@ -6,8 +6,34 @@ import { useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { supabase, trackUrl } from "@/lib/supabase";
 
+// ---------------------------------------------------------------------------
+// Filtre global : ignore les AbortError émis par le fetch interne de wavesurfer
+// lors du destroy(). Nécessaire en dev à cause du double-montage de StrictMode.
+// À retirer pour la production.
+// ---------------------------------------------------------------------------
+if (typeof window !== "undefined" && !(window as any).__abortFilterInstalled) {
+  (window as any).__abortFilterInstalled = true;
+  const original = window.onunhandledrejection;
+  window.onunhandledrejection = (event: PromiseRejectionEvent) => {
+    const r = event.reason as { name?: string; stack?: string } | undefined;
+    if (
+      r?.name === "AbortError" &&
+      typeof r.stack === "string" &&
+      r.stack.includes("wavesurfer")
+    ) {
+      event.preventDefault();
+      return;
+    }
+    if (original) original.call(window, event);
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Types
+// ---------------------------------------------------------------------------
 type Member = { id: string; name: string };
 type CommentType = { id: string; name: string };
+
 type CommentRow = {
   id: string;
   parent_comment_id: string | null;
@@ -19,6 +45,9 @@ type CommentRow = {
   recipients: { member: { name: string } | null }[];
 };
 
+// ---------------------------------------------------------------------------
+// Helpers temps
+// ---------------------------------------------------------------------------
 const fmt = (sec: number) => {
   sec = Math.max(0, Math.round(sec));
   const m = Math.floor(sec / 60);
@@ -31,8 +60,13 @@ const tsToSec = (ts: string) => {
   return (m || 0) * 60 + (s || 0);
 };
 
+// ---------------------------------------------------------------------------
+// Composant
+// ---------------------------------------------------------------------------
 export default function TrackPage() {
   const { id } = useParams<{ id: string }>();
+
+  // Données
   const [track, setTrack] = useState<{
     title: string;
     recording_date: string;
@@ -43,12 +77,14 @@ export default function TrackPage() {
   const [types, setTypes] = useState<CommentType[]>([]);
   const [duration, setDuration] = useState(0);
 
+  // Refs wavesurfer
   const wsRef = useRef<any>(null);
   const containerRef = useRef<HTMLDivElement>(null);
-  const zoomRef = useRef(0); // 0 = "fit" (largeur du conteneur)
+  const zoomRef = useRef(0);
   const markersHostRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
+  // État du formulaire
   const [identity, setIdentity] = useState<string>("");
   const [draft, setDraft] = useState("");
   const [draftTime, setDraftTime] = useState<string | null>(null);
@@ -57,7 +93,9 @@ export default function TrackPage() {
   const [replyTo, setReplyTo] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  // ---- Chargement des données ----
+  // -------------------------------------------------------------------------
+  // Chargement des données
+  // -------------------------------------------------------------------------
   useEffect(() => {
     supabase
       .from("tracks")
@@ -65,23 +103,40 @@ export default function TrackPage() {
       .eq("id", id)
       .single()
       .then(({ data }) => setTrack(data));
-    supabase.from("members").select("*").then(({ data }) => setMembers(data || []));
-    supabase.from("comment_types").select("*").then(({ data }) => setTypes(data || []));
+
+    supabase
+      .from("members")
+      .select("*")
+      .then(({ data }) => setMembers(data || []));
+
+    supabase
+      .from("comment_types")
+      .select("*")
+      .then(({ data }) => setTypes(data || []));
+
     loadComments();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
   const loadComments = async () => {
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("comments")
-      .select(
-        "*, author:members(name), types:comment_types_junction(type:comment_types(name)), recipients:comment_recipients_junction(member:members(name))"
-      )
+      .select(`
+        *,
+        author:members!comments_author_id_fkey(name),
+        types:comment_types_junction(type:comment_types(name)),
+        recipients:comment_recipients_junction(member:members!comment_recipients_junction_member_id_fkey(name))
+      `)
       .eq("track_id", id)
       .order("created_at", { ascending: true });
-    setComments(data || []);
+
+    if (error) console.error("loadComments error:", error);
+    setComments((data as unknown as CommentRow[]) || []);
   };
 
-  // ---- Init wavesurfer + timeline + hover + zoom + clic droit ----
+  // -------------------------------------------------------------------------
+  // Initialisation wavesurfer
+  // -------------------------------------------------------------------------
   useEffect(() => {
     if (!track || !containerRef.current || wsRef.current) return;
 
@@ -92,7 +147,6 @@ export default function TrackPage() {
     const onWheel = (e: WheelEvent) => {
       if (!ws || !ws.getDuration()) return;
       e.preventDefault();
-      // 0 = fit : on part de la largeur actuelle
       if (zoomRef.current === 0)
         zoomRef.current = container.clientWidth / ws.getDuration();
       const factor = e.deltaY > 0 ? 1 / 1.3 : 1.3;
@@ -100,7 +154,6 @@ export default function TrackPage() {
       ws.zoom(zoomRef.current);
     };
 
-    // Clic droit (ou Ctrl+clic) sur l'onde => pré-remplit le timing du commentaire
     const onContextMenu = (e: MouseEvent) => {
       if (!ws || !ws.getDuration()) return;
       e.preventDefault();
@@ -118,6 +171,7 @@ export default function TrackPage() {
       import("wavesurfer.js/dist/plugins/hover.esm.js"),
     ]).then(([WaveSurferMod, TimelineMod, HoverMod]) => {
       if (cancelled || !container.isConnected) return;
+
       const WaveSurfer = WaveSurferMod.default;
       const Timeline = TimelineMod.default;
       const Hover = HoverMod.default;
@@ -145,11 +199,11 @@ export default function TrackPage() {
         ],
       });
 
-      // Supprime les "unhandledRejection" (fetch avorté par destroy, etc.)
       ws.on("error", () => {});
+
       ws.on("ready", () => {
         setDuration(ws.getDuration());
-        // Hôte pour les marqueurs de commentaires, dans le wrapper scrollable
+
         try {
           const wrapper = ws.renderer?.wrapper as HTMLDivElement | undefined;
           if (wrapper && !markersHostRef.current) {
@@ -160,9 +214,13 @@ export default function TrackPage() {
             wrapper.style.position = wrapper.style.position || "relative";
             wrapper.appendChild(host);
             markersHostRef.current = host;
+
+            // Force un re-render pour que le useEffect des marqueurs
+            // s'exécute avec le host désormais disponible.
+            setComments((prev) => [...prev]);
           }
         } catch {
-          // les marqueurs sont optionnels
+          /* marqueurs optionnels */
         }
       });
 
@@ -179,53 +237,85 @@ export default function TrackPage() {
       container?.removeEventListener("contextmenu", onContextMenu);
       markersHostRef.current?.remove();
       markersHostRef.current = null;
-      if (ws) {
-        const instance = ws;
-        Promise.resolve()
-          .then(() => instance.destroy())
-          .catch(() => {
-            /* AbortError attendu lors du démontage, ignoré */
-          });
-      }
+
+      const instance = ws;
       ws = null;
       wsRef.current = null;
       zoomRef.current = 0;
-    };  
 
+      if (instance) {
+        // Neutralise le fetch pendant la durée du destroy pour avaler les AbortError
+        const originalFetch = window.fetch;
+        window.fetch = function (...args) {
+          const promise = originalFetch.apply(this, args);
+          return promise.catch((err: any) => {
+            if (err?.name === "AbortError") {
+              // Renvoie une réponse vide factice au lieu de laisser l'erreur remonter
+              return new Response("", { status: 499 });
+            }
+            throw err;
+          });
+        };
+
+        queueMicrotask(() => {
+          try {
+            instance.destroy();
+          } catch {
+            /* ignorer */
+          } finally {
+            // Restaure fetch au tick suivant
+            setTimeout(() => {
+              window.fetch = originalFetch;
+            }, 0);
+          }
+        });
+      }
+    };
   }, [track]);
 
-  // ---- Marqueurs "SoundCloud-like" : épingles sur l'onde ----
+  // -------------------------------------------------------------------------
+  // Marqueurs SoundCloud-like
+  // -------------------------------------------------------------------------
   useEffect(() => {
     const host = markersHostRef.current;
     if (!host || !duration) return;
+
     host.innerHTML = "";
     comments
       .filter((c) => !c.parent_comment_id && c.timestamp)
       .forEach((c) => {
         const btn = document.createElement("button");
         const left = (tsToSec(c.timestamp!) / duration) * 100;
+
         btn.style.position = "absolute";
         btn.style.left = `${left}%`;
-        btn.style.top = "-10px";
+        btn.style.top = "50%";
+        btn.style.transform = "translate(-50%, -50%)";
         btn.style.pointerEvents = "auto";
         btn.title = `${c.author?.name ?? "?"} : ${c.content.slice(0, 60)}`;
-        btn.style.width = "10px";
-        btn.style.height = "10px";
+        btn.style.width = "12px";
+        btn.style.height = "12px";
         btn.style.borderRadius = "9999px";
         btn.style.backgroundColor = "#4f46e5";
         btn.style.border = "2px solid white";
         btn.style.cursor = "pointer";
-        btn.onclick = () => {
+        btn.style.zIndex = "10";
+
+        btn.onclick = (ev) => {
+          ev.stopPropagation();
           const w = wsRef.current;
           if (!w) return;
           w.setTime(tsToSec(c.timestamp!));
           w.play();
         };
+
         host.appendChild(btn);
       });
   }, [comments, duration]);
 
-  // ---- Actions ----
+  // -------------------------------------------------------------------------
+  // Actions
+  // -------------------------------------------------------------------------
   const seekTo = (ts: string) => {
     const ws = wsRef.current;
     if (!ws) return;
@@ -255,14 +345,18 @@ export default function TrackPage() {
       return;
     }
 
-    for (const t of draftTypes)
-      await supabase
+    for (const t of draftTypes) {
+      const { error: e1 } = await supabase
         .from("comment_types_junction")
         .insert({ comment_id: inserted.id, type_id: t });
-    for (const r of draftRecipients)
-      await supabase
+      if (e1) console.error("type insert error:", e1);
+    }
+    for (const r of draftRecipients) {
+      const { error: e2 } = await supabase
         .from("comment_recipients_junction")
         .insert({ comment_id: inserted.id, member_id: r });
+      if (e2) console.error("recipient insert error:", e2);
+    }
 
     setDraft("");
     setDraftTypes([]);
@@ -294,6 +388,9 @@ export default function TrackPage() {
   const repliesOf = (cid: string) =>
     comments.filter((c) => c.parent_comment_id === cid);
 
+  // -------------------------------------------------------------------------
+  // Rendu
+  // -------------------------------------------------------------------------
   return (
     <main className="max-w-3xl mx-auto p-8 space-y-6">
       <a href="/" className="text-blue-600 text-sm">
@@ -305,7 +402,7 @@ export default function TrackPage() {
         {new Date(track.recording_date).toLocaleDateString("fr-BE")}
       </p>
 
-      {/* Lecteur waveform + timeline, avec scroll horizontal quand zoomé */}
+      {/* Waveform + timeline */}
       <div className="border rounded-lg p-4 overflow-x-auto">
         <div ref={containerRef} className="min-w-full" />
         <p className="text-xs text-zinc-400 mt-2">
@@ -313,6 +410,7 @@ export default function TrackPage() {
           timing
         </p>
       </div>
+
       <div className="flex gap-2">
         <button
           onClick={() => wsRef.current?.playPause()}
@@ -331,7 +429,7 @@ export default function TrackPage() {
         </button>
       </div>
 
-      {/* Qui suis-je */}
+      {/* Sélection identité */}
       <div className="flex items-center gap-2 flex-wrap">
         <span className="text-sm font-medium">Je suis :</span>
         {members.map((m) => (
@@ -347,7 +445,7 @@ export default function TrackPage() {
         ))}
       </div>
 
-      {/* Formulaire de commentaire */}
+      {/* Formulaire commentaire */}
       <div className="border rounded-lg p-4 space-y-3">
         {replyTo && (
           <p className="text-xs text-zinc-500">
@@ -360,7 +458,10 @@ export default function TrackPage() {
         {draftTime && (
           <p className="text-xs text-zinc-500">
             Ancré à{" "}
-            <button className="text-blue-600 underline" onClick={() => seekTo(draftTime)}>
+            <button
+              className="text-blue-600 underline"
+              onClick={() => seekTo(draftTime)}
+            >
               #{draftTime}
             </button>{" "}
             —{" "}
@@ -369,6 +470,7 @@ export default function TrackPage() {
             </button>
           </p>
         )}
+
         <textarea
           ref={textareaRef}
           value={draft}
@@ -376,6 +478,7 @@ export default function TrackPage() {
           placeholder="Ton commentaire… (tu peux inclure #mm:ss)"
           className="w-full rounded border p-2"
         />
+
         <div className="flex flex-wrap gap-3 text-sm">
           {types.map((t) => (
             <label key={t.id} className="flex items-center gap-1">
@@ -394,6 +497,7 @@ export default function TrackPage() {
             </label>
           ))}
         </div>
+
         <div className="flex flex-wrap gap-3 text-sm">
           {members.map((m) => (
             <label key={m.id} className="flex items-center gap-1">
@@ -412,6 +516,7 @@ export default function TrackPage() {
             </label>
           ))}
         </div>
+
         <button
           onClick={post}
           disabled={!identity || busy}
@@ -426,9 +531,10 @@ export default function TrackPage() {
         {roots.map((c) => (
           <div key={c.id} className="border rounded-lg p-4">
             <p className="text-sm text-zinc-500">
-              <strong>{c.author?.name}</strong> ·{" "}
+              <strong>{c.author?.name ?? "?"}</strong> ·{" "}
               {new Date(c.created_at).toLocaleString("fr-BE")}
             </p>
+
             {c.timestamp && (
               <button
                 className="mt-1 text-xs text-blue-600 underline"
@@ -437,6 +543,7 @@ export default function TrackPage() {
                 ⏱ #{c.timestamp}
               </button>
             )}
+
             <p className="mt-1">{renderContent(c.content)}</p>
 
             {c.types?.length > 0 && (
@@ -451,6 +558,7 @@ export default function TrackPage() {
                 ))}
               </div>
             )}
+
             {c.recipients?.length > 0 && (
               <div className="mt-1 flex gap-2 flex-wrap">
                 {c.recipients.map((r, i) => (
@@ -475,7 +583,7 @@ export default function TrackPage() {
               {repliesOf(c.id).map((r) => (
                 <div key={r.id}>
                   <p className="text-xs text-zinc-500">
-                    <strong>{r.author?.name}</strong> ·{" "}
+                    <strong>{r.author?.name ?? "?"}</strong> ·{" "}
                     {new Date(r.created_at).toLocaleString("fr-BE")}
                   </p>
                   <p className="text-sm">{renderContent(r.content)}</p>
