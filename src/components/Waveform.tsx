@@ -1,3 +1,6 @@
+// \src\components\Waveform.tsx
+
+
 'use client';
 import { useEffect, useRef } from 'react';
 import WaveSurfer from 'wavesurfer.js';
