@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { supabase, trackUrl } from "@/lib/supabase";
+import { useRouter } from "next/navigation";
 
 // ---------------------------------------------------------------------------
 // Filtre global : ignore les AbortError émis par le fetch interne de wavesurfer
@@ -93,6 +94,12 @@ export default function TrackPage() {
   const [replyTo, setReplyTo] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+
+  const router = useRouter();
+  const [versions, setVersions] = useState<
+    { id: string; recording_date: string }[]
+  >([]);
+
   // -------------------------------------------------------------------------
   // Chargement des données
   // -------------------------------------------------------------------------
@@ -102,7 +109,18 @@ export default function TrackPage() {
       .select("title, recording_date, file_url")
       .eq("id", id)
       .single()
-      .then(({ data }) => setTrack(data));
+      .then(({ data }) => {
+        setTrack(data);
+        // Charge toutes les versions du même titre
+        if (data) {
+          supabase
+            .from("tracks")
+            .select("id, recording_date")
+            .eq("title", data.title)
+            .order("recording_date", { ascending: false })
+            .then(({ data: vs }) => setVersions(vs || []));
+        }
+      });
 
     supabase
       .from("members")
@@ -133,6 +151,7 @@ export default function TrackPage() {
     if (error) console.error("loadComments error:", error);
     setComments((data as unknown as CommentRow[]) || []);
   };
+
 
   // -------------------------------------------------------------------------
   // Initialisation wavesurfer
@@ -401,6 +420,25 @@ export default function TrackPage() {
         Enregistré le{" "}
         {new Date(track.recording_date).toLocaleDateString("fr-BE")}
       </p>
+
+      {/* Sélecteur de version */}
+      {versions.length > 1 && (
+        <div className="flex items-center gap-2">
+          <label className="text-sm text-zinc-500">Version :</label>
+          <select
+            value={id}
+            onChange={(e) => router.push(`/tracks/${e.target.value}`)}
+            className="rounded border px-3 py-1.5 text-sm bg-white"
+          >
+            {versions.map((v) => (
+              <option key={v.id} value={v.id}>
+                {new Date(v.recording_date).toLocaleDateString("fr-BE")}
+                {v.id === id ? " (actuelle)" : ""}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
 
       {/* Waveform + timeline */}
       <div className="border rounded-lg p-4 overflow-x-auto">
