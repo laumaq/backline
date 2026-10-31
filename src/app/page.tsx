@@ -1,33 +1,58 @@
-// \src\app\page.tsx
+// src/app/page.tsx
 
 "use client";
 
 import { useEffect, useState } from "react";
-import { supabase, trackUrl } from "@/lib/supabase";
-
-type Track = {
-  id: string;
-  title: string;
-  recording_date: string;
-  file_url: string;
-};
+import Link from "next/link";
+import { supabase, trackSignedUrl } from "@/lib/supabase";
+import { frDate } from "@/lib/format";
+import { Track, statusBadge, statusLabel } from "@/lib/types";
+import { TrackCardSkeleton } from "@/components/Skeleton";
 
 export default function Home() {
   const [tracks, setTracks] = useState<Track[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [urls, setUrls] = useState<Record<string, string>>({});
 
   useEffect(() => {
     supabase
       .from("tracks")
-      .select("*")
+      .select("id, title, recording_date, file_url, status, version_label")
       .order("recording_date", { ascending: false })
       .then(({ data, error }) => {
         if (error) setError(error.message);
-        else setTracks(data || []);
+        else setTracks((data as Track[]) || []);
         setLoading(false);
       });
   }, []);
+
+  // Résout les URLs signées pour toutes les versions affichées (une seule fois chacune)
+  useEffect(() => {
+    let cancelled = false;
+    const missing = tracks.filter((t) => !urls[t.file_url]);
+    if (missing.length === 0) return;
+    Promise.all(
+      missing.map(async (t) => [t.file_url, await trackSignedUrl(t.file_url)] as const)
+    ).then((entries) => {
+      if (cancelled) return;
+      setUrls((prev) => {
+        const next = { ...prev };
+        let changed = false;
+        for (const [k, v] of entries) {
+          if (!next[k]) {
+            next[k] = v;
+            changed = true;
+          }
+        }
+        return changed ? next : prev;
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tracks]);
 
   // Regroupe les versions par titre de morceau
   const byTitle = tracks.reduce<Record<string, Track[]>>((acc, t) => {
@@ -39,105 +64,126 @@ export default function Home() {
   Object.values(byTitle).forEach((versions) => {
     versions.sort(
       (a, b) =>
-        new Date(b.recording_date).getTime() -
-        new Date(a.recording_date).getTime()
+        new Date(b.recording_date).getTime() - new Date(a.recording_date).getTime()
     );
   });
 
-  if (loading) return <p className="p-8">Chargement…</p>;
-  if (error) return <p className="p-8 text-red-600">Erreur : {error}</p>;
-
   return (
     <main className="max-w-3xl mx-auto p-8 space-y-10">
-      <h1 className="text-3xl font-bold">Black Sun Act — Portail</h1>
+        <h1 className="text-3xl font-bold">Morceaux</h1>
 
-      <a
-        href="/upload"
-        className="inline-block rounded bg-blue-600 px-4 py-2 text-white"
-      >
-        + Nouvelle version
-      </a>
+        {loading && (
+          <div className="space-y-6">
+            {[0, 1, 2].map((i) => (
+              <section key={i} className="space-y-3">
+                <div className="h-6 w-48 animate-pulse rounded bg-zinc-200 dark:bg-zinc-800" />
+                <TrackCardSkeleton />
+              </section>
+            ))}
+          </div>
+        )}
 
-      {Object.entries(byTitle).map(([title, versions]) => {
-        const latest = versions[0];
-        return (
-          <section key={title} className="space-y-3">
-            <div className="flex items-center justify-between">
-              <h2 className="text-xl font-semibold">{title}</h2>
-              <span className="text-xs text-zinc-500">
-                {versions.length} version{versions.length > 1 ? "s" : ""}
-              </span>
-            </div>
+        {error && <p className="text-red-600">Erreur : {error}</p>}
 
-            {/* Version la plus récente en avant */}
-            <div className="rounded-lg border bg-white shadow-sm p-4 space-y-2">
-              <p className="text-xs uppercase tracking-wide text-zinc-500">
-                Dernière version
-              </p>
-              <p className="text-sm text-zinc-500">
-                Enregistré le{" "}
-                {new Date(latest.recording_date).toLocaleDateString("fr-BE")}
-              </p>
-              <div className="flex items-center gap-4">
-                <audio
-                  controls
-                  src={trackUrl(latest.file_url)}
-                  className="flex-1"
-                />
-                <a
-                  href={`/tracks/${latest.id}`}
-                  className="text-blue-600 hover:underline text-sm whitespace-nowrap"
-                >
-                  Commentaires →
-                </a>
-              </div>
-            </div>
+        {!loading && !error && tracks.length === 0 && (
+          <div className="rounded-lg border border-dashed p-8 text-center text-zinc-500">
+            <p>Aucun morceau pour l&apos;instant.</p>
+            <Link
+              href="/upload"
+              className="mt-3 inline-block rounded bg-blue-600 px-4 py-2 text-white hover:bg-blue-700"
+            >
+              Uploader la première version
+            </Link>
+          </div>
+        )}
 
-            {/* Autres versions, repliées */}
-            {versions.length > 1 && (
-              <details className="rounded-lg border bg-zinc-50 p-3">
-                <summary className="cursor-pointer text-sm text-zinc-600 select-none">
-                  Voir les {versions.length - 1} version
-                  {versions.length - 1 > 1 ? "s" : ""} précédente
-                  {versions.length - 1 > 1 ? "s" : ""}
-                </summary>
-                <div className="mt-3 space-y-3">
-                  {versions.slice(1).map((v) => (
-                    <div
-                      key={v.id}
-                      className="rounded border bg-white p-3 space-y-2"
+        {!loading &&
+          !error &&
+          Object.entries(byTitle).map(([title, versions]) => {
+            const latest = versions[0];
+            const latestUrl = urls[latest.file_url];
+            return (
+              <section key={title} className="space-y-3">
+                <div className="flex items-center gap-3">
+                  <h2 className="text-xl font-semibold">{title}</h2>
+                  {latest.status && (
+                    <span
+                      className={`rounded px-2 py-0.5 text-xs ${statusBadge(latest.status)}`}
                     >
-                      <p className="text-sm text-zinc-500">
-                        Enregistré le{" "}
-                        {new Date(v.recording_date).toLocaleDateString(
-                          "fr-BE"
-                        )}
-                      </p>
-                      <div className="flex items-center gap-4">
-                        <audio
-                          controls
-                          src={trackUrl(v.file_url)}
-                          className="flex-1"
-                        />
-                        <a
-                          href={`/tracks/${v.id}`}
-                          className="text-blue-600 hover:underline text-sm whitespace-nowrap"
-                        >
-                          Commentaires →
-                        </a>
-                      </div>
-                    </div>
-                  ))}
+                      {statusLabel(latest.status)}
+                    </span>
+                  )}
+                  <span className="text-xs text-zinc-500">
+                    {versions.length} version{versions.length > 1 ? "s" : ""}
+                  </span>
                 </div>
-              </details>
-            )}
-          </section>
-        );
-      })}
 
-      {tracks.length === 0 && (
-        <p>Aucun morceau pour l&apos;instant. Uploade ta première version !</p>
-      )}
+                {/* Version la plus récente en avant */}
+                <div className="rounded-lg border bg-white dark:bg-zinc-900 dark:border-zinc-800 shadow-sm p-4 space-y-2">
+                  <p className="text-xs uppercase tracking-wide text-zinc-500">
+                    Dernière version
+                    {latest.version_label ? ` · ${latest.version_label}` : ""}
+                  </p>
+                  <p className="text-sm text-zinc-500">
+                    Enregistré le {frDate(latest.recording_date)}
+                  </p>
+                  <div className="flex items-center gap-4">
+                    {latestUrl ? (
+                      <audio controls src={latestUrl} className="flex-1" preload="none" />
+                    ) : (
+                      <div className="h-8 flex-1 animate-pulse rounded bg-zinc-200 dark:bg-zinc-800" />
+                    )}
+                    <Link
+                      href={`/tracks/${latest.id}`}
+                      className="text-blue-600 hover:underline text-sm whitespace-nowrap"
+                    >
+                      Commentaires →
+                    </Link>
+                  </div>
+                </div>
+
+                {/* Autres versions, repliées */}
+                {versions.length > 1 && (
+                  <details className="rounded-lg border bg-zinc-50 dark:bg-zinc-900/50 dark:border-zinc-800 p-3">
+                    <summary className="cursor-pointer text-sm text-zinc-600 dark:text-zinc-300 select-none">
+                      Voir les {versions.length - 1} version
+                      {versions.length - 1 > 1 ? "s" : ""} précédente
+                      {versions.length - 1 > 1 ? "s" : ""}
+                    </summary>
+                    <div className="mt-3 space-y-3">
+                      {versions.slice(1).map((v) => {
+                        const url = urls[v.file_url];
+                        return (
+                          <div
+                            key={v.id}
+                            className="rounded border bg-white dark:bg-zinc-900 dark:border-zinc-800 p-3 space-y-2"
+                          >
+                            <p className="text-sm text-zinc-500">
+                              Enregistré le {frDate(v.recording_date)}
+                              {v.version_label ? ` · ${v.version_label}` : ""}
+                            </p>
+                            <div className="flex items-center gap-4">
+                              {url ? (
+                                <audio controls src={url} className="flex-1" preload="none" />
+                              ) : (
+                                <div className="h-8 flex-1 animate-pulse rounded bg-zinc-200 dark:bg-zinc-800" />
+                              )}
+                              <Link
+                                href={`/tracks/${v.id}`}
+                                className="text-blue-600 hover:underline text-sm whitespace-nowrap"
+                              >
+                                Commentaires →
+                              </Link>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </details>
+                )}
+              </section>
+            );
+          })}
     </main>
   );
 }

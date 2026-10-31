@@ -2,138 +2,92 @@
 
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { useParams } from "next/navigation";
-import { supabase, trackUrl } from "@/lib/supabase";
-import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useParams, useRouter } from "next/navigation";
+import Link from "next/link";
+import { supabase, trackSignedUrl, loadIdentity, saveIdentity, subscribeIdentity } from "@/lib/supabase";
+import { fmt, frDate, frDateTime, tsToSec } from "@/lib/format";
+import { CommentRow, Member, CommentType, Track, TRACK_STATUSES } from "@/lib/types";
+import CommentContent from "@/components/CommentContent";
 
-// ---------------------------------------------------------------------------
-// Filtre global : ignore les AbortError émis par le fetch interne de wavesurfer
-// lors du destroy(). Nécessaire en dev à cause du double-montage de StrictMode.
-// À retirer pour la production.
-// ---------------------------------------------------------------------------
-if (typeof window !== "undefined" && !(window as any).__abortFilterInstalled) {
-  (window as any).__abortFilterInstalled = true;
-  const original = window.onunhandledrejection;
-  window.onunhandledrejection = (event: PromiseRejectionEvent) => {
-    const r = event.reason as { name?: string; stack?: string } | undefined;
-    if (
-      r?.name === "AbortError" &&
-      typeof r.stack === "string" &&
-      r.stack.includes("wavesurfer")
-    ) {
-      event.preventDefault();
-      return;
-    }
-    if (original) original.call(window, event);
-  };
-}
+type Filter = "all" | "mine" | "forme" | "unresolved";
+type SortMode = "date" | "time";
+type WS = import("wavesurfer.js").default;
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-type Member = { id: string; name: string };
-type CommentType = { id: string; name: string };
+const SEEK_KEY = (id: string) => `bsa.seek:${id}`;
 
-type CommentRow = {
-  id: string;
-  parent_comment_id: string | null;
-  content: string;
-  timestamp: string | null;
-  created_at: string;
-  author: { name: string } | null;
-  types: { type: { name: string } | null }[];
-  recipients: { member: { name: string } | null }[];
-};
-
-// ---------------------------------------------------------------------------
-// Helpers temps
-// ---------------------------------------------------------------------------
-const fmt = (sec: number) => {
-  sec = Math.max(0, Math.round(sec));
-  const m = Math.floor(sec / 60);
-  const s = sec % 60;
-  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
-};
-
-const tsToSec = (ts: string) => {
-  const [m, s] = ts.split(":").map(Number);
-  return (m || 0) * 60 + (s || 0);
-};
-
-// ---------------------------------------------------------------------------
-// Composant
-// ---------------------------------------------------------------------------
 export default function TrackPage() {
   const { id } = useParams<{ id: string }>();
+  const router = useRouter();
 
-  // Données
-  const [track, setTrack] = useState<{
-    title: string;
-    recording_date: string;
-    file_url: string;
-  } | null>(null);
+  const [track, setTrack] = useState<Track | null>(null);
+  const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const [comments, setComments] = useState<CommentRow[]>([]);
   const [members, setMembers] = useState<Member[]>([]);
   const [types, setTypes] = useState<CommentType[]>([]);
   const [duration, setDuration] = useState(0);
 
-  // Refs wavesurfer
-  const wsRef = useRef<any>(null);
+  const wsRef = useRef<WS | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const zoomRef = useRef(0);
   const markersHostRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
-  // État du formulaire
-  const [identity, setIdentity] = useState<string>("");
+  const identity = useSyncExternalStore(
+    subscribeIdentity,
+    loadIdentity,
+    () => ""
+  );
   const [draft, setDraft] = useState("");
   const [draftTime, setDraftTime] = useState<string | null>(null);
   const [draftTypes, setDraftTypes] = useState<string[]>([]);
   const [draftRecipients, setDraftRecipients] = useState<string[]>([]);
   const [replyTo, setReplyTo] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
 
-
-  const router = useRouter();
-  const [versions, setVersions] = useState<
-    { id: string; recording_date: string }[]
-  >([]);
+  const [versions, setVersions] = useState<{ id: string; recording_date: string; version_label: string | null }[]>([]);
+  const [filter, setFilter] = useState<Filter>("all");
+  const [sortMode, setSortMode] = useState<SortMode>("date");
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editText, setEditText] = useState("");
 
   // -------------------------------------------------------------------------
   // Chargement des données
   // -------------------------------------------------------------------------
   useEffect(() => {
-    supabase
-      .from("tracks")
-      .select("title, recording_date, file_url")
-      .eq("id", id)
-      .single()
-      .then(({ data }) => {
-        setTrack(data);
-        // Charge toutes les versions du même titre
-        if (data) {
-          supabase
-            .from("tracks")
-            .select("id, recording_date")
-            .eq("title", data.title)
-            .order("recording_date", { ascending: false })
-            .then(({ data: vs }) => setVersions(vs || []));
-        }
-      });
+    let cancelled = false;
+    (async () => {
+      const { data } = await supabase
+        .from("tracks")
+        .select("id, title, recording_date, file_url, status, version_label")
+        .eq("id", id)
+        .single();
+      if (cancelled) return;
+      setTrack(data as Track | null);
+      if (data) {
+        trackSignedUrl(data.file_url).then((u) => {
+          if (!cancelled) setAudioUrl(u);
+        });
+        const { data: vs } = await supabase
+          .from("tracks")
+          .select("id, recording_date, version_label")
+          .eq("title", data.title)
+          .order("recording_date", { ascending: false });
+        if (!cancelled) setVersions(vs || []);
+      }
 
-    supabase
-      .from("members")
-      .select("*")
-      .then(({ data }) => setMembers(data || []));
-
-    supabase
-      .from("comment_types")
-      .select("*")
-      .then(({ data }) => setTypes(data || []));
-
-    loadComments();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+      const [{ data: ms }, { data: ts }] = await Promise.all([
+        supabase.from("members").select("id, name"),
+        supabase.from("comment_types").select("id, name"),
+      ]);
+      if (cancelled) return;
+      setMembers((ms as Member[]) || []);
+      setTypes((ts as CommentType[]) || []);
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, [id]);
 
   const loadComments = async () => {
@@ -152,15 +106,36 @@ export default function TrackPage() {
     setComments((data as unknown as CommentRow[]) || []);
   };
 
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    loadComments();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
+
+  // Temps réel : recharge les commentaires quand ils changent (autres membres inclus)
+  useEffect(() => {
+    const channel = supabase
+      .channel(`comments:${id}`)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "comments", filter: `track_id=eq.${id}` },
+        () => loadComments()
+      )
+      .subscribe();
+    return () => {
+      supabase.removeChannel(channel);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
 
   // -------------------------------------------------------------------------
-  // Initialisation wavesurfer
+  // Initialisation wavesurfer (URL signée, chargement lazy)
   // -------------------------------------------------------------------------
   useEffect(() => {
-    if (!track || !containerRef.current || wsRef.current) return;
+    if (!audioUrl || !containerRef.current || wsRef.current) return;
 
     let cancelled = false;
-    let ws: any = null;
+    let ws: WS | null = null;
     const container = containerRef.current;
 
     const onWheel = (e: WheelEvent) => {
@@ -218,13 +193,24 @@ export default function TrackPage() {
         ],
       });
 
-      ws.on("error", () => {});
+      const instance: WS = ws;
 
-      ws.on("ready", () => {
-        setDuration(ws.getDuration());
+      instance.on("error", () => {});
+
+      instance.on("ready", () => {
+        setDuration(instance.getDuration());
+
+        // Reprend la position de lecture après un switch de version (A/B)
+        const pending = window.sessionStorage.getItem(SEEK_KEY(id));
+        if (pending) {
+          const t = Number(pending);
+          if (Number.isFinite(t)) instance.setTime(Math.min(t, instance.getDuration()));
+          window.sessionStorage.removeItem(SEEK_KEY(id));
+        }
 
         try {
-          const wrapper = ws.renderer?.wrapper as HTMLDivElement | undefined;
+          const wrapper = (instance as unknown as { renderer?: { wrapper?: HTMLDivElement } })
+            .renderer?.wrapper;
           if (wrapper && !markersHostRef.current) {
             const host = document.createElement("div");
             host.style.position = "absolute";
@@ -233,9 +219,6 @@ export default function TrackPage() {
             wrapper.style.position = wrapper.style.position || "relative";
             wrapper.appendChild(host);
             markersHostRef.current = host;
-
-            // Force un re-render pour que le useEffect des marqueurs
-            // s'exécute avec le host désormais disponible.
             setComments((prev) => [...prev]);
           }
         } catch {
@@ -243,8 +226,8 @@ export default function TrackPage() {
         }
       });
 
-      ws.load(trackUrl(track.file_url));
-      wsRef.current = ws;
+      instance.load(audioUrl);
+      wsRef.current = instance;
 
       container.addEventListener("wheel", onWheel, { passive: false });
       container.addEventListener("contextmenu", onContextMenu);
@@ -256,44 +239,56 @@ export default function TrackPage() {
       container?.removeEventListener("contextmenu", onContextMenu);
       markersHostRef.current?.remove();
       markersHostRef.current = null;
-
       const instance = ws;
       ws = null;
       wsRef.current = null;
       zoomRef.current = 0;
-
       if (instance) {
-        // Neutralise le fetch pendant la durée du destroy pour avaler les AbortError
-        const originalFetch = window.fetch;
-        window.fetch = function (...args) {
-          const promise = originalFetch.apply(this, args);
-          return promise.catch((err: any) => {
-            if (err?.name === "AbortError") {
-              // Renvoie une réponse vide factice au lieu de laisser l'erreur remonter
-              return new Response("", { status: 499 });
-            }
-            throw err;
-          });
-        };
-
-        queueMicrotask(() => {
-          try {
-            instance.destroy();
-          } catch {
-            /* ignorer */
-          } finally {
-            // Restaure fetch au tick suivant
-            setTimeout(() => {
-              window.fetch = originalFetch;
-            }, 0);
-          }
-        });
+        try {
+          instance.destroy();
+        } catch {
+          /* ignorer */
+        }
       }
     };
-  }, [track]);
+  }, [audioUrl, id]);
 
   // -------------------------------------------------------------------------
-  // Marqueurs SoundCloud-like
+  // Raccourcis clavier : espace = play/pause, ←/→ = ±5 s
+  // -------------------------------------------------------------------------
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      if (el && (el.tagName === "TEXTAREA" || el.tagName === "INPUT" || el.tagName === "SELECT" || el.isContentEditable)) return;
+      const ws = wsRef.current;
+      if (!ws || !ws.getDuration()) return;
+      if (e.code === "Space") {
+        e.preventDefault();
+        ws.playPause();
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        ws.setTime(Math.max(0, ws.getCurrentTime() - 5));
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        ws.setTime(Math.min(ws.getDuration(), ws.getCurrentTime() + 5));
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  // -------------------------------------------------------------------------
+  // Actions
+  // -------------------------------------------------------------------------
+  const seekTo = (ts: string) => {
+    const ws = wsRef.current;
+    if (!ws) return;
+    ws.setTime(tsToSec(ts));
+    ws.play();
+  };
+
+  // -------------------------------------------------------------------------
+  // Marqueurs des commentaires sur la waveform
   // -------------------------------------------------------------------------
   useEffect(() => {
     const host = markersHostRef.current;
@@ -312,39 +307,37 @@ export default function TrackPage() {
         btn.style.transform = "translate(-50%, -50%)";
         btn.style.pointerEvents = "auto";
         btn.title = `${c.author?.name ?? "?"} : ${c.content.slice(0, 60)}`;
-        btn.style.width = "12px";
-        btn.style.height = "12px";
+        btn.style.width = "16px";
+        btn.style.height = "16px";
         btn.style.borderRadius = "9999px";
-        btn.style.backgroundColor = "#4f46e5";
+        btn.style.backgroundColor = c.resolved ? "#9ca3af" : "#4f46e5";
         btn.style.border = "2px solid white";
         btn.style.cursor = "pointer";
         btn.style.zIndex = "10";
 
         btn.onclick = (ev) => {
           ev.stopPropagation();
-          const w = wsRef.current;
-          if (!w) return;
-          w.setTime(tsToSec(c.timestamp!));
-          w.play();
+          seekTo(c.timestamp!);
         };
 
         host.appendChild(btn);
       });
   }, [comments, duration]);
 
-  // -------------------------------------------------------------------------
-  // Actions
-  // -------------------------------------------------------------------------
-  const seekTo = (ts: string) => {
-    const ws = wsRef.current;
-    if (!ws) return;
-    ws.setTime(tsToSec(ts));
-    ws.play();
+  const pickIdentity = (mid: string) => {
+    saveIdentity(mid);
+  };
+
+  const switchVersion = (targetId: string) => {
+    const t = wsRef.current?.getCurrentTime?.();
+    if (t && Number.isFinite(t)) window.sessionStorage.setItem(SEEK_KEY(targetId), String(t));
+    router.push(`/tracks/${targetId}`);
   };
 
   const post = async () => {
     if (!draft.trim() || !identity || busy) return;
     setBusy(true);
+    setFormError(null);
 
     const { data: inserted, error } = await supabase
       .from("comments")
@@ -359,7 +352,7 @@ export default function TrackPage() {
       .single();
 
     if (error) {
-      alert(error.message);
+      setFormError(error.message);
       setBusy(false);
       return;
     }
@@ -386,53 +379,132 @@ export default function TrackPage() {
     loadComments();
   };
 
-  if (!track) return <p className="p-8">Chargement…</p>;
+  const saveEdit = async () => {
+    if (!editingId || !editText.trim()) return;
+    const { error } = await supabase
+      .from("comments")
+      .update({ content: editText, updated_at: new Date().toISOString() })
+      .eq("id", editingId);
+    if (error) setFormError(error.message);
+    setEditingId(null);
+    setEditText("");
+    loadComments();
+  };
 
-  const renderContent = (text: string) =>
-    text.split(/(#\d{1,2}:\d{2})/g).map((part, i) =>
-      part.match(/^#\d{1,2}:\d{2}$/) ? (
-        <button
-          key={i}
-          className="text-blue-600 underline"
-          onClick={() => seekTo(part.slice(1))}
-        >
-          {part}
-        </button>
-      ) : (
-        <span key={i}>{part}</span>
-      )
+  const deleteComment = async (cid: string) => {
+    if (!window.confirm("Supprimer ce commentaire (et ses réponses) ?")) return;
+    await supabase.from("comments").delete().eq("parent_comment_id", cid);
+    const { error } = await supabase.from("comments").delete().eq("id", cid);
+    if (error) setFormError(error.message);
+    loadComments();
+  };
+
+  const toggleResolved = async (c: CommentRow) => {
+    const { error } = await supabase
+      .from("comments")
+      .update({ resolved: !c.resolved })
+      .eq("id", c.id);
+    if (error) setFormError(error.message);
+    loadComments();
+  };
+
+  const setTrackStatus = async (value: string) => {
+    if (!track) return;
+    setTrack({ ...track, status: value });
+    const { error } = await supabase.from("tracks").update({ status: value }).eq("id", id);
+    if (error) setFormError(error.message);
+  };
+
+  const anchorNow = () => {
+    const ws = wsRef.current;
+    if (!ws || !ws.getDuration()) return;
+    setDraftTime(fmt(ws.getCurrentTime()));
+    setReplyTo(null);
+    setTimeout(() => textareaRef.current?.focus(), 0);
+  };
+
+  const zoomBy = (factor: number) => {
+    const ws = wsRef.current;
+    if (!ws || !ws.getDuration()) return;
+    if (zoomRef.current === 0)
+      zoomRef.current = (containerRef.current?.clientWidth ?? 600) / ws.getDuration();
+    zoomRef.current = Math.min(Math.max(zoomRef.current * factor, 5), 2000);
+    ws.zoom(zoomRef.current);
+  };
+
+  // -------------------------------------------------------------------------
+  // Dérivés : filtres + tri des commentaires racines
+  // -------------------------------------------------------------------------
+  let roots = comments.filter((c) => !c.parent_comment_id);
+  if (filter === "mine") roots = roots.filter((c) => c.author_id === identity);
+  if (filter === "forme") {
+    const myMember = members.find((m) => m.id === identity);
+    roots = roots.filter((c) =>
+      myMember ? c.recipients?.some((r) => r.member?.name === myMember.name) : false
     );
+  }
+  if (filter === "unresolved") roots = roots.filter((c) => !c.resolved);
+  if (sortMode === "time")
+    roots = [...roots].sort((a, b) => {
+      const ta = a.timestamp ? tsToSec(a.timestamp) : Infinity;
+      const tb = b.timestamp ? tsToSec(b.timestamp) : Infinity;
+      return ta - tb || a.created_at.localeCompare(b.created_at);
+    });
 
-  const roots = comments.filter((c) => !c.parent_comment_id);
   const repliesOf = (cid: string) =>
     comments.filter((c) => c.parent_comment_id === cid);
+
+  if (!track)
+    return (
+      <main className="max-w-3xl mx-auto p-8">
+        <div className="h-6 w-40 animate-pulse rounded bg-zinc-200 dark:bg-zinc-800" />
+      </main>
+    );
 
   // -------------------------------------------------------------------------
   // Rendu
   // -------------------------------------------------------------------------
   return (
     <main className="max-w-3xl mx-auto p-8 space-y-6">
-      <a href="/" className="text-blue-600 text-sm">
+      <Link href="/" className="text-blue-600 text-sm">
         ← Retour
-      </a>
-      <h1 className="text-2xl font-bold">{track.title}</h1>
+      </Link>
+      <div className="flex items-center gap-3 flex-wrap">
+        <h1 className="text-2xl font-bold">{track.title}</h1>
+        <select
+          value={track.status ?? "draft"}
+          onChange={(e) => setTrackStatus(e.target.value)}
+          className="rounded border px-2 py-1 text-xs bg-white dark:bg-zinc-900 dark:border-zinc-700"
+          title="Statut du morceau"
+        >
+          {TRACK_STATUSES.map((s) => (
+            <option key={s.value} value={s.value}>
+              {s.label}
+            </option>
+          ))}
+        </select>
+      </div>
       <p className="text-zinc-500">
-        Enregistré le{" "}
-        {new Date(track.recording_date).toLocaleDateString("fr-BE")}
+        Enregistré le {frDate(track.recording_date)}
+        {track.version_label ? ` · ${track.version_label}` : ""}
       </p>
 
-      {/* Sélecteur de version */}
+      {/* Sélecteur de version (conserve la position de lecture) */}
       {versions.length > 1 && (
         <div className="flex items-center gap-2">
-          <label className="text-sm text-zinc-500">Version :</label>
+          <label className="text-sm text-zinc-500" htmlFor="version-select">
+            Version :
+          </label>
           <select
+            id="version-select"
             value={id}
-            onChange={(e) => router.push(`/tracks/${e.target.value}`)}
-            className="rounded border px-3 py-1.5 text-sm bg-white"
+            onChange={(e) => switchVersion(e.target.value)}
+            className="rounded border px-3 py-1.5 text-sm bg-white dark:bg-zinc-900 dark:border-zinc-700"
           >
             {versions.map((v) => (
               <option key={v.id} value={v.id}>
-                {new Date(v.recording_date).toLocaleDateString("fr-BE")}
+                {frDate(v.recording_date)}
+                {v.version_label ? ` · ${v.version_label}` : ""}
                 {v.id === id ? " (actuelle)" : ""}
               </option>
             ))}
@@ -441,15 +513,19 @@ export default function TrackPage() {
       )}
 
       {/* Waveform + timeline */}
-      <div className="border rounded-lg p-4 overflow-x-auto">
-        <div ref={containerRef} className="min-w-full" />
+      <div className="border rounded-lg p-4 overflow-x-auto dark:border-zinc-800">
+        {!audioUrl ? (
+          <div className="h-[120px] animate-pulse rounded bg-zinc-200 dark:bg-zinc-800" />
+        ) : (
+          <div ref={containerRef} className="min-w-full" />
+        )}
         <p className="text-xs text-zinc-400 mt-2">
-          Molette = zoom · clic = navigation · clic droit = commenter à ce
-          timing
+          Molette = zoom · clic = navigation · clic droit = commenter à ce timing ·
+          espace = lecture · ←/→ = ±5 s
         </p>
       </div>
 
-      <div className="flex gap-2">
+      <div className="flex gap-2 flex-wrap">
         <button
           onClick={() => wsRef.current?.playPause()}
           className="rounded bg-blue-600 px-4 py-2 text-white"
@@ -457,17 +533,29 @@ export default function TrackPage() {
           ▶ / ⏸
         </button>
         <button
+          onClick={anchorNow}
+          className="rounded bg-indigo-100 px-4 py-2 text-indigo-900 dark:bg-indigo-950 dark:text-indigo-200"
+        >
+          ＋ commenter à ce moment
+        </button>
+        <button onClick={() => zoomBy(1.5)} className="rounded border px-3 py-2 dark:border-zinc-700">
+          Zoom +
+        </button>
+        <button onClick={() => zoomBy(1 / 1.5)} className="rounded border px-3 py-2 dark:border-zinc-700">
+          Zoom −
+        </button>
+        <button
           onClick={() => {
             zoomRef.current = 0;
             wsRef.current?.zoom(0);
           }}
-          className="rounded border px-4 py-2"
+          className="rounded border px-4 py-2 dark:border-zinc-700"
         >
           Dézoomer
         </button>
       </div>
 
-      {/* Sélection identité */}
+      {/* Sélection identité (persistée) */}
       <div className="flex items-center gap-2 flex-wrap">
         <span className="text-sm font-medium">Je suis :</span>
         {members.map((m) => (
@@ -476,7 +564,7 @@ export default function TrackPage() {
               type="radio"
               name="identity"
               checked={identity === m.id}
-              onChange={() => setIdentity(m.id)}
+              onChange={() => pickIdentity(m.id)}
             />
             {m.name}
           </label>
@@ -484,7 +572,7 @@ export default function TrackPage() {
       </div>
 
       {/* Formulaire commentaire */}
-      <div className="border rounded-lg p-4 space-y-3">
+      <div className="border rounded-lg p-4 space-y-3 dark:border-zinc-800">
         {replyTo && (
           <p className="text-xs text-zinc-500">
             Réponse à un commentaire —{" "}
@@ -496,10 +584,7 @@ export default function TrackPage() {
         {draftTime && (
           <p className="text-xs text-zinc-500">
             Ancré à{" "}
-            <button
-              className="text-blue-600 underline"
-              onClick={() => seekTo(draftTime)}
-            >
+            <button className="text-blue-600 underline" onClick={() => seekTo(draftTime)}>
               #{draftTime}
             </button>{" "}
             —{" "}
@@ -514,7 +599,7 @@ export default function TrackPage() {
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           placeholder="Ton commentaire… (tu peux inclure #mm:ss)"
-          className="w-full rounded border p-2"
+          className="w-full rounded border p-2 dark:bg-zinc-900 dark:border-zinc-700"
         />
 
         <div className="flex flex-wrap gap-3 text-sm">
@@ -555,22 +640,73 @@ export default function TrackPage() {
           ))}
         </div>
 
+        {formError && <p className="text-sm text-red-600">{formError}</p>}
+
         <button
           onClick={post}
-          disabled={!identity || busy}
+          disabled={!identity || !draft.trim() || busy}
           className="rounded bg-blue-600 px-4 py-2 text-white disabled:opacity-50"
         >
           {replyTo ? "Répondre" : "Commenter"}
         </button>
       </div>
 
+      {/* Filtres + tri */}
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <span className="text-zinc-500">Afficher :</span>
+        {(
+          [
+            ["all", "Tous"],
+            ["mine", "Mes commentaires"],
+            ["forme", "Pour moi"],
+            ["unresolved", "Non résolus"],
+          ] as [Filter, string][]
+        ).map(([value, label]) => (
+          <button
+            key={value}
+            onClick={() => setFilter(value)}
+            className={`rounded-full border px-3 py-1 text-xs ${
+              filter === value
+                ? "border-blue-600 bg-blue-600 text-white"
+                : "hover:border-zinc-400 dark:border-zinc-700"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+        <span className="ml-auto flex gap-2 text-xs">
+          <button
+            onClick={() => setSortMode("date")}
+            className={`rounded border px-2 py-1 ${sortMode === "date" ? "border-blue-600 text-blue-600" : "dark:border-zinc-700"}`}
+          >
+            Par date
+          </button>
+          <button
+            onClick={() => setSortMode("time")}
+            className={`rounded border px-2 py-1 ${sortMode === "time" ? "border-blue-600 text-blue-600" : "dark:border-zinc-700"}`}
+          >
+            Par position dans le morceau
+          </button>
+        </span>
+      </div>
+
       {/* Liste des commentaires */}
       <div className="space-y-4">
+        {roots.length === 0 && (
+          <p className="text-sm text-zinc-500">Aucun commentaire pour ce filtre.</p>
+        )}
         {roots.map((c) => (
-          <div key={c.id} className="border rounded-lg p-4">
+          <div
+            key={c.id}
+            className={`border rounded-lg p-4 dark:border-zinc-800 ${c.resolved ? "opacity-60" : ""}`}
+          >
             <p className="text-sm text-zinc-500">
-              <strong>{c.author?.name ?? "?"}</strong> ·{" "}
-              {new Date(c.created_at).toLocaleString("fr-BE")}
+              <strong>{c.author?.name ?? "?"}</strong> · {frDateTime(c.created_at)}
+              {c.resolved && (
+                <span className="ml-2 rounded bg-emerald-100 px-2 py-0.5 text-xs text-emerald-800">
+                  résolu ✓
+                </span>
+              )}
             </p>
 
             {c.timestamp && (
@@ -582,15 +718,38 @@ export default function TrackPage() {
               </button>
             )}
 
-            <p className="mt-1">{renderContent(c.content)}</p>
+            {editingId === c.id ? (
+              <div className="mt-1 space-y-2">
+                <textarea
+                  value={editText}
+                  onChange={(e) => setEditText(e.target.value)}
+                  className="w-full rounded border p-2 dark:bg-zinc-900 dark:border-zinc-700"
+                />
+                <div className="flex gap-2 text-xs">
+                  <button
+                    onClick={saveEdit}
+                    className="rounded bg-blue-600 px-3 py-1 text-white"
+                  >
+                    Enregistrer
+                  </button>
+                  <button
+                    onClick={() => setEditingId(null)}
+                    className="rounded border px-3 py-1 dark:border-zinc-700"
+                  >
+                    Annuler
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <p className="mt-1">
+                <CommentContent text={c.content} onSeek={seekTo} />
+              </p>
+            )}
 
             {c.types?.length > 0 && (
               <div className="mt-2 flex gap-2 flex-wrap">
                 {c.types.map((t, i) => (
-                  <span
-                    key={i}
-                    className="rounded bg-zinc-200 px-2 py-0.5 text-xs"
-                  >
+                  <span key={i} className="rounded bg-zinc-200 dark:bg-zinc-800 px-2 py-0.5 text-xs">
                     {t.type?.name}
                   </span>
                 ))}
@@ -600,31 +759,47 @@ export default function TrackPage() {
             {c.recipients?.length > 0 && (
               <div className="mt-1 flex gap-2 flex-wrap">
                 {c.recipients.map((r, i) => (
-                  <span
-                    key={i}
-                    className="rounded bg-blue-100 px-2 py-0.5 text-xs"
-                  >
+                  <span key={i} className="rounded bg-blue-100 dark:bg-blue-950 px-2 py-0.5 text-xs">
                     → {r.member?.name}
                   </span>
                 ))}
               </div>
             )}
 
-            <button
-              className="mt-2 text-xs text-blue-600"
-              onClick={() => setReplyTo(c.id)}
-            >
-              Répondre
-            </button>
+            <div className="mt-2 flex gap-3 text-xs">
+              <button className="text-blue-600" onClick={() => setReplyTo(c.id)}>
+                Répondre
+              </button>
+              <button className="text-blue-600" onClick={() => toggleResolved(c)}>
+                {c.resolved ? "Rouvrir" : "Marquer résolu ✓"}
+              </button>
+              {c.author_id === identity && (
+                <>
+                  <button
+                    className="text-blue-600"
+                    onClick={() => {
+                      setEditingId(c.id);
+                      setEditText(c.content);
+                    }}
+                  >
+                    Modifier
+                  </button>
+                  <button className="text-red-600" onClick={() => deleteComment(c.id)}>
+                    Supprimer
+                  </button>
+                </>
+              )}
+            </div>
 
-            <div className="mt-3 ml-4 space-y-2 border-l-2 pl-3">
+            <div className="mt-3 ml-4 space-y-2 border-l-2 pl-3 dark:border-zinc-700">
               {repliesOf(c.id).map((r) => (
                 <div key={r.id}>
                   <p className="text-xs text-zinc-500">
-                    <strong>{r.author?.name ?? "?"}</strong> ·{" "}
-                    {new Date(r.created_at).toLocaleString("fr-BE")}
+                    <strong>{r.author?.name ?? "?"}</strong> · {frDateTime(r.created_at)}
                   </p>
-                  <p className="text-sm">{renderContent(r.content)}</p>
+                  <p className="text-sm">
+                    <CommentContent text={r.content} onSeek={seekTo} />
+                  </p>
                 </div>
               ))}
             </div>
