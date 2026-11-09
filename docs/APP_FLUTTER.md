@@ -1,0 +1,46 @@
+# Plan app Flutter — portail BSA (v2, avec Auth)
+
+Même repo, dossier `mobile/`. Le Next.js reste à la racine (Vercel inchangé).
+Backend 100 % partagé : même projet Supabase (REST + Storage signé + Realtime).
+
+## Différences clés avec le web
+
+- **Auth Supabase** (email + mot de passe, PKCE) : `members.user_id` relie
+  `auth.users` au membre. L'app n'a plus de sélecteur « Je suis… » anonyme.
+- **Peaks pré-calculés** (`tracks.peaks`, JSON, pyramide multi-résolution) :
+  indispensable pour une waveform zoomable façon Audacity sur mobile sans
+  décoder tout le fichier. Calcul à l'upload côté web (`decodeAudioData`).
+- **Lecteur global** `just_audio` : lecture continue entre écrans, seek précis,
+  cache offline (`CachingAudioSource`), plus tard contrôles écran verrouillé
+  via `audio_service`.
+
+## Stack
+
+`supabase_flutter`, `just_audio`, `flutter_riverpod`, `go_router`, `intl`
+(+ plus tard : `audio_waveforms` ou rendu custom des peaks, `file_picker`,
+`share_plus`, `audio_service`).
+
+## Écrans (web → app)
+
+| Web | Flutter |
+|---|---|
+| `/` | `TracksListScreen` (groupement par titre, statut, lecteur inline) |
+| `/tracks/[id]` | `TrackDetailScreen` (waveform, commentaires ancrés, realtime, filtres, version A/B avec position conservée) |
+| `/upload` | `UploadScreen` |
+| `/setlists`, `/setlists/[id]` | `SetlistListScreen`, `SetlistDetailScreen` |
+
+## Phases
+
+0. ✅ Fait : squelette compilable (`mobile/`), Auth (login/gate/membre lié), `schema.sql` v2 (`members.user_id` + policies commentés).
+1. ✅ Fait : `TracksListScreen` + lecteur global + URLs signées.
+2. TrackDetail : waveform depuis `tracks.peaks`, zoom multi-résolution, commentaires `#mm:ss` cliquables, realtime, filtres, édition/suppression, résolu, tempo/mesures (axe M12.3), switch de version avec position conservée.
+3. Upload : `file_picker`, datalist titres, durée via metadata, tempo manuel + détection (algorithme tempo à porter en Dart ou calcul côté web à l'upload), upload signé.
+4. Setlists : `ReorderableListView`, notes, durée totale, export via `share_plus`.
+5. Polish : cache offline, `audio_service`, notifications push (FCM/APNs — rendu possible par Auth).
+
+## Notes
+
+- URLs signées : re-signées à chaque lecture (TTL 1 h), repli `getPublicUrl`
+  si le bucket est encore public.
+- Distribution interne : APK Android en sideload, iOS via TestFlight.
+- Tests : `flutter test` (miroir des tests node du web sur `core/format.dart`).

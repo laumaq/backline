@@ -1,0 +1,44 @@
+import 'package:intl/intl.dart';
+
+/// mm:ss
+String fmt(double sec) {
+  var s = sec < 0 ? 0 : sec.round();
+  final m = s ~/ 60;
+  final r = s % 60;
+  return '${m.toString().padLeft(2, '0')}:${r.toString().padLeft(2, '0')}';
+}
+
+/// m:ss ou h:mm:ss
+String fmtDuration(double sec) {
+  if (!sec.isFinite || sec <= 0) return '0:00';
+  final total = sec.round();
+  final h = total ~/ 3600;
+  final m = (total % 3600) ~/ 60;
+  final s = total % 60;
+  final mm = m.toString().padLeft(2, '0');
+  final ss = s.toString().padLeft(2, '0');
+  return h > 0 ? '$h:$mm:$ss' : '$m:$ss';
+}
+
+/// dd/MM/yyyy (fr-BE)
+String frDate(String iso) {
+  final d = DateTime.parse(iso);
+  return DateFormat('dd/MM/yyyy').format(d);
+}
+
+/// mm:ss.cc (précision centième, pour le zoom)
+String fmtCs(double sec) {
+  var s = sec < 0 ? 0.0 : sec;
+  final m = (s ~/ 60);
+  final secInt = (s % 60).floor();
+  final cs = ((s * 100) % 100).floor();
+  return '${m.toString().padLeft(2, '0')}:${secInt.toString().padLeft(2, '0')}.${cs.toString().padLeft(2, '0')}';
+}
+
+/// "mm:ss" -> secondes
+double tsToSec(String ts) {
+  final parts = ts.split(':');
+  final m = int.tryParse(parts[0]) ?? 0;
+  final s = int.tryParse(parts.length > 1 ? parts[1] : '0') ?? 0;
+  return (m * 60 + s).toDouble();
+}

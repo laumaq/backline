@@ -57,6 +57,27 @@ drop policy if exists "setlist_items anon all" on setlist_items;
 create policy "setlist_items anon all" on setlist_items for all to anon using (true) with check (true);
 
 -- ---------------------------------------------------------------------------
+-- Lien compte Auth (app Flutter) <-> membre
+-- ---------------------------------------------------------------------------
+alter table members add column if not exists user_id uuid references auth.users(id) on delete cascade;
+create unique index if not exists members_user_id_idx on members (user_id);
+
+-- ---------------------------------------------------------------------------
+-- RLS renforcé pour les utilisateurs authentifiés (exemples, à activer quand
+-- l'app est prête — le portail web reste en anonyme lisible) :
+--
+-- create policy "comments insert own (auth)" on comments for insert to authenticated
+--   with check (author_id in (select id from members where user_id = auth.uid()));
+-- create policy "comments update own (auth)" on comments for update to authenticated
+--   using (author_id in (select id from members where user_id = auth.uid()));
+-- create policy "tracks insert (auth)" on tracks for insert to authenticated with check (true);
+-- create policy "setlists all (auth)" on setlists for all to authenticated using (true) with check (true);
+-- create policy "setlist_items all (auth)" on setlist_items for all to authenticated using (true) with check (true);
+-- create policy "storage read signed (auth)" on storage.objects for select to authenticated
+--   using (bucket_id = 'tracks');
+-- ---------------------------------------------------------------------------
+
+-- ---------------------------------------------------------------------------
 -- Bucket privé : retirer l'accès public, le portail passe en URLs signées.
 -- update storage.buckets set public = false where id = 'tracks';
 -- (commenté : à exécuter manuellement quand tu es prêt)
