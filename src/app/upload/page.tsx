@@ -16,6 +16,7 @@ export default function UploadPage() {
   const [title, setTitle] = useState("");
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [versionLabel, setVersionLabel] = useState("");
+  const [tempo, setTempo] = useState("");
   const [status, setStatus] = useState("draft");
   const [file, setFile] = useState<File | null>(null);
   const [durationSec, setDurationSec] = useState<number | null>(null);
@@ -103,6 +104,7 @@ export default function UploadPage() {
       status,
       version_label: versionLabel.trim() || null,
       duration: durationSec && Number.isFinite(durationSec) ? durationSec : null,
+      tempo_bpm: tempo.trim() ? Number(tempo) : null,
     });
     if (dbErr) {
       setError(dbErr.message);
@@ -165,6 +167,23 @@ export default function UploadPage() {
             placeholder="ex. v2, mix, démo"
           />
         </div>
+      </div>
+
+      <div>
+        <label className="block text-sm font-medium" htmlFor="tempo">
+          Tempo en BPM (optionnel — ou détectable plus tard sur la page du morceau)
+        </label>
+        <input
+          id="tempo"
+          type="number"
+          min="30"
+          max="300"
+          step="0.1"
+          value={tempo}
+          onChange={(e) => setTempo(e.target.value)}
+          className="mt-1 w-full rounded border p-2"
+          placeholder="ex. 120"
+        />
       </div>
 
       <div>

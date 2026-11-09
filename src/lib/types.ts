@@ -6,6 +6,10 @@ export type Track = {
   status?: string | null;
   version_label?: string | null;
   duration?: number | null;
+  tempo_bpm?: number | null;
+  offset_sec?: number | null;
+  beats_per_bar?: number | null;
+  peaks?: unknown;
 };
 
 export type Member = { id: string; name: string };
