@@ -5,6 +5,15 @@ export const fmt = (sec: number) => {
   return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 };
 
+// mm:ss.cc — utile à très fort zoom (précision ~1/100 s)
+export const fmtCs = (sec: number) => {
+  sec = Math.max(0, sec);
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60);
+  const cs = Math.floor((sec * 100) % 100);
+  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}.${String(cs).padStart(2, "0")}`;
+};
+
 export const fmtDuration = (sec: number) => {
   if (!Number.isFinite(sec) || sec <= 0) return "0:00";
   const total = Math.round(sec);

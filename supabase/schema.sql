@@ -9,6 +9,15 @@ alter table tracks add column if not exists status text
 alter table tracks add column if not exists version_label text;
 alter table tracks add column if not exists duration real;
 
+-- Métriques musicales : tempo (BPM), offset de départ (s), mesures (ex. 4/4)
+alter table tracks add column if not exists tempo_bpm real;
+alter table tracks add column if not exists offset_sec real not null default 0;
+alter table tracks add column if not exists beats_per_bar integer not null default 4;
+
+-- Pyramide de peaks (JSON) pré-calculée à l'upload : pour la waveform de l'app
+-- Flutter (zoom multi-résolution sans décoder tout le fichier sur mobile).
+alter table tracks add column if not exists peaks jsonb;
+
 -- ---------------------------------------------------------------------------
 -- Commentaires : résolution + auteur (déjà présent mais defensif)
 -- ---------------------------------------------------------------------------

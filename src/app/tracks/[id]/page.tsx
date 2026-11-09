@@ -6,15 +6,22 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { supabase, trackSignedUrl, loadIdentity, saveIdentity, subscribeIdentity } from "@/lib/supabase";
-import { fmt, frDate, frDateTime, tsToSec } from "@/lib/format";
+import { fmt, fmtCs, frDate, frDateTime, tsToSec } from "@/lib/format";
+import { detectTempo, fmtMeasure } from "@/lib/tempo";
 import { CommentRow, Member, CommentType, Track, TRACK_STATUSES } from "@/lib/types";
 import CommentContent from "@/components/CommentContent";
 
 type Filter = "all" | "mine" | "forme" | "unresolved";
 type SortMode = "date" | "time";
+type AxisMode = "sec" | "measure";
 type WS = import("wavesurfer.js").default;
 
 const SEEK_KEY = (id: string) => `bsa.seek:${id}`;
+// Zoom façon Audacity : jusqu'à la précision échantillon (~44100 px/s à 44,1 kHz)
+const ZOOM_MIN = 5;
+const ZOOM_MAX = 100000;
+// Au-delà, la timeline affiche les centièmes de seconde
+const ZOOM_CS_THRESHOLD = 2000;
 
 export default function TrackPage() {
   const { id } = useParams<{ id: string }>();
@@ -52,6 +59,20 @@ export default function TrackPage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editText, setEditText] = useState("");
 
+  // Métriques musicales + axe de la timeline
+  const [axisMode, setAxisMode] = useState<AxisMode>("sec");
+  const [tempoDraft, setTempoDraft] = useState("");
+  const [offsetDraft, setOffsetDraft] = useState("0");
+  const [bpbDraft, setBpbDraft] = useState("4");
+  const [detecting, setDetecting] = useState(false);
+  const [zoomPct, setZoomPct] = useState(0);
+  const axisRef = useRef<AxisMode>("sec");
+  const metaRef = useRef({ bpm: 0, offset: 0, bpb: 4 });
+
+  useEffect(() => {
+    axisRef.current = axisMode;
+  }, [axisMode]);
+
   // -------------------------------------------------------------------------
   // Chargement des données
   // -------------------------------------------------------------------------
@@ -60,7 +81,7 @@ export default function TrackPage() {
     (async () => {
       const { data } = await supabase
         .from("tracks")
-        .select("id, title, recording_date, file_url, status, version_label")
+        .select("id, title, recording_date, file_url, status, version_label, tempo_bpm, offset_sec, beats_per_bar")
         .eq("id", id)
         .single();
       if (cancelled) return;
@@ -128,6 +149,31 @@ export default function TrackPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
+  // Formate un temps pour la timeline/hover : mesures si tempo connu, sinon
+  // secondes (centièmes à très fort zoom)
+  const formatAxis = (sec: number): string => {
+    const { bpm, offset, bpb } = metaRef.current;
+    if (axisRef.current === "measure" && bpm > 0)
+      return fmtMeasure(sec, bpm, offset, bpb);
+    return zoomRef.current > ZOOM_CS_THRESHOLD ? fmtCs(sec) : fmt(sec);
+  };
+
+  // Synchronise les refs miroir (tempo/axe) + brouillons quand le track change
+  /* eslint-disable react-hooks/set-state-in-effect */
+  useEffect(() => {
+    if (!track) return;
+    const bpm = track.tempo_bpm ?? 0;
+    const offset = track.offset_sec ?? 0;
+    const bpb = track.beats_per_bar ?? 4;
+    metaRef.current = { bpm, offset, bpb };
+    setTempoDraft(bpm ? String(bpm) : "");
+    setOffsetDraft(String(offset));
+    setBpbDraft(String(bpb));
+    if (!bpm) setAxisMode("sec");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [track?.id]);
+  /* eslint-enable react-hooks/set-state-in-effect */
+
   // -------------------------------------------------------------------------
   // Initialisation wavesurfer (URL signée, chargement lazy)
   // -------------------------------------------------------------------------
@@ -144,8 +190,9 @@ export default function TrackPage() {
       if (zoomRef.current === 0)
         zoomRef.current = container.clientWidth / ws.getDuration();
       const factor = e.deltaY > 0 ? 1 / 1.3 : 1.3;
-      zoomRef.current = Math.min(Math.max(zoomRef.current * factor, 5), 2000);
+      zoomRef.current = Math.min(Math.max(zoomRef.current * factor, ZOOM_MIN), ZOOM_MAX);
       ws.zoom(zoomRef.current);
+      setZoomPct(Math.round(zoomRef.current));
     };
 
     const onContextMenu = (e: MouseEvent) => {
@@ -182,13 +229,13 @@ export default function TrackPage() {
         plugins: [
           Timeline.create({
             height: 20,
-            formatTimeCallback: (sec: number) => fmt(sec),
+            formatTimeCallback: (sec: number) => formatAxis(sec),
           }),
           Hover.create({
             lineColor: "#a5b4fc",
             labelColor: "#312e81",
             labelBackground: "#eef2ff",
-            formatTimeCallback: (sec: number) => fmt(sec),
+            formatTimeCallback: (sec: number) => formatAxis(sec),
           }),
         ],
       });
@@ -253,8 +300,18 @@ export default function TrackPage() {
     };
   }, [audioUrl, id]);
 
+  const zoomBy = (factor: number) => {
+    const ws = wsRef.current;
+    if (!ws || !ws.getDuration()) return;
+    if (zoomRef.current === 0)
+      zoomRef.current = (containerRef.current?.clientWidth ?? 600) / ws.getDuration();
+    zoomRef.current = Math.min(Math.max(zoomRef.current * factor, ZOOM_MIN), ZOOM_MAX);
+    ws.zoom(zoomRef.current);
+    setZoomPct(Math.round(zoomRef.current));
+  };
+
   // -------------------------------------------------------------------------
-  // Raccourcis clavier : espace = play/pause, ←/→ = ±5 s
+  // Raccourcis clavier : espace = play/pause, ←/→ = ±5 s, +/− = zoom
   // -------------------------------------------------------------------------
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -271,11 +328,16 @@ export default function TrackPage() {
       } else if (e.key === "ArrowRight") {
         e.preventDefault();
         ws.setTime(Math.min(ws.getDuration(), ws.getCurrentTime() + 5));
+      } else if (e.key === "+" || e.key === "=") {
+        zoomBy(1.5);
+      } else if (e.key === "-" || e.key === "_") {
+        zoomBy(1 / 1.5);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+
 
   // -------------------------------------------------------------------------
   // Actions
@@ -423,13 +485,50 @@ export default function TrackPage() {
     setTimeout(() => textareaRef.current?.focus(), 0);
   };
 
-  const zoomBy = (factor: number) => {
-    const ws = wsRef.current;
-    if (!ws || !ws.getDuration()) return;
-    if (zoomRef.current === 0)
-      zoomRef.current = (containerRef.current?.clientWidth ?? 600) / ws.getDuration();
-    zoomRef.current = Math.min(Math.max(zoomRef.current * factor, 5), 2000);
-    ws.zoom(zoomRef.current);
+  const saveMeta = async () => {
+    if (!track) return;
+    const bpm = tempoDraft.trim() ? Number(tempoDraft) : null;
+    const offset = Number(offsetDraft) || 0;
+    const bpb = Number(bpbDraft) || 4;
+    if (bpm !== null && (!Number.isFinite(bpm) || bpm <= 0)) {
+      setFormError("Tempo invalide.");
+      return;
+    }
+    const next = {
+      ...track,
+      tempo_bpm: bpm,
+      offset_sec: offset,
+      beats_per_bar: bpb,
+    };
+    setTrack(next);
+    metaRef.current = { bpm: bpm ?? 0, offset, bpb };
+    if (!bpm) setAxisMode("sec");
+    const { error } = await supabase
+      .from("tracks")
+      .update({ tempo_bpm: bpm, offset_sec: offset, beats_per_bar: bpb })
+      .eq("id", id);
+    if (error) setFormError(error.message);
+  };
+
+  const autoDetect = async () => {
+    if (!audioUrl || detecting) return;
+    setDetecting(true);
+    setFormError(null);
+    const bpm = await detectTempo(audioUrl);
+    setDetecting(false);
+    if (bpm === null) {
+      setFormError("Tempo non détecté (audio trop court ou silencieux ?).");
+      return;
+    }
+    setTempoDraft(String(bpm));
+    const offset = Number(offsetDraft) || 0;
+    const bpb = Number(bpbDraft) || 4;
+    setTrack((t) => (t ? { ...t, tempo_bpm: bpm } : t));
+    metaRef.current = { bpm, offset, bpb };
+    await supabase
+      .from("tracks")
+      .update({ tempo_bpm: bpm, offset_sec: offset, beats_per_bar: bpb })
+      .eq("id", id);
   };
 
   // -------------------------------------------------------------------------
@@ -489,6 +588,86 @@ export default function TrackPage() {
         {track.version_label ? ` · ${track.version_label}` : ""}
       </p>
 
+      {/* Métriques musicales : tempo, départ, mesures */}
+      <div className="flex flex-wrap items-end gap-2 rounded-lg border p-3 text-sm dark:border-zinc-800">
+        <div>
+          <label className="block text-xs text-zinc-500" htmlFor="tempo">
+            Tempo (BPM)
+          </label>
+          <input
+            id="tempo"
+            type="number"
+            min="30"
+            max="300"
+            step="0.1"
+            value={tempoDraft}
+            onChange={(e) => setTempoDraft(e.target.value)}
+            placeholder="ex. 120"
+            className="mt-1 w-24 rounded border p-1.5 dark:bg-zinc-900 dark:border-zinc-700"
+          />
+        </div>
+        <div>
+          <label className="block text-xs text-zinc-500" htmlFor="offset">
+            Départ (s)
+          </label>
+          <input
+            id="offset"
+            type="number"
+            min="0"
+            step="0.01"
+            value={offsetDraft}
+            onChange={(e) => setOffsetDraft(e.target.value)}
+            className="mt-1 w-20 rounded border p-1.5 dark:bg-zinc-900 dark:border-zinc-700"
+          />
+        </div>
+        <div>
+          <label className="block text-xs text-zinc-500" htmlFor="bpb">
+            Temps / mesure
+          </label>
+          <select
+            id="bpb"
+            value={bpbDraft}
+            onChange={(e) => setBpbDraft(e.target.value)}
+            className="mt-1 rounded border p-1.5 bg-white dark:bg-zinc-900 dark:border-zinc-700"
+          >
+            {[2, 3, 4, 5, 6, 7, 8].map((n) => (
+              <option key={n} value={n}>
+                {n}/4
+              </option>
+            ))}
+          </select>
+        </div>
+        <button
+          onClick={saveMeta}
+          className="rounded border px-3 py-1.5 dark:border-zinc-700"
+        >
+          Enregistrer
+        </button>
+        <button
+          onClick={autoDetect}
+          disabled={detecting || !audioUrl}
+          className="rounded bg-indigo-100 px-3 py-1.5 text-indigo-900 disabled:opacity-50 dark:bg-indigo-950 dark:text-indigo-200"
+        >
+          {detecting ? "Analyse…" : "🔍 Détecter le tempo"}
+        </button>
+        {track.tempo_bpm ? (
+          <span className="text-xs text-zinc-500">
+            axe :{" "}
+            <button
+              onClick={() => setAxisMode(axisMode === "sec" ? "measure" : "sec")}
+              className="rounded border px-2 py-1 font-medium text-blue-600 dark:border-zinc-700"
+            >
+              {axisMode === "sec" ? "secondes" : "mesures"}{" "}
+              {axisMode === "measure" ? `(M1 = ${fmt(0 + (track.offset_sec ?? 0))})` : "→"}
+            </button>
+          </span>
+        ) : (
+          <span className="text-xs text-zinc-400">
+            renseigne un tempo pour afficher l&apos;axe en mesures
+          </span>
+        )}
+      </div>
+
       {/* Sélecteur de version (conserve la position de lecture) */}
       {versions.length > 1 && (
         <div className="flex items-center gap-2">
@@ -520,8 +699,12 @@ export default function TrackPage() {
           <div ref={containerRef} className="min-w-full" />
         )}
         <p className="text-xs text-zinc-400 mt-2">
-          Molette = zoom · clic = navigation · clic droit = commenter à ce timing ·
-          espace = lecture · ←/→ = ±5 s
+          Molette / + − = zoom (jusqu&apos;à la précision échantillon) · clic =
+          navigation · clic droit = commenter à ce timing · espace = lecture ·
+          ←/→ = ±5 s
+          {zoomPct > 0 && (
+            <span className="ml-2 font-mono">zoom {zoomPct} px/s</span>
+          )}
         </p>
       </div>
 
