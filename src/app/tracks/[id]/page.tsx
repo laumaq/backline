@@ -7,8 +7,8 @@ import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { supabase, trackSignedUrl, loadIdentity, saveIdentity, subscribeIdentity } from "@/lib/supabase";
 import { fmt, fmtCs, frDate, frDateTime, tsToSec } from "@/lib/format";
-import { detectTempo, fmtMeasure } from "@/lib/tempo";
-import { CommentRow, Member, CommentType, Track, TRACK_STATUSES } from "@/lib/types";
+import { detectTempo, fmtMeasure, measureRangeToSeconds } from "@/lib/tempo";
+import { CommentRow, Member, CommentType, Track, TrackSection, TRACK_STATUSES } from "@/lib/types";
 import CommentContent from "@/components/CommentContent";
 
 type Filter = "all" | "mine" | "forme" | "unresolved";
@@ -20,6 +20,8 @@ const SEEK_KEY = (id: string) => `bsa.seek:${id}`;
 // Zoom façon Audacity : jusqu'à la précision échantillon (~44100 px/s à 44,1 kHz)
 const ZOOM_MIN = 5;
 const ZOOM_MAX = 100000;
+const VERTICAL_ZOOM_MIN = 0.25;
+const VERTICAL_ZOOM_MAX = 8;
 // Au-delà, la timeline affiche les centièmes de seconde
 const ZOOM_CS_THRESHOLD = 2000;
 
@@ -37,6 +39,7 @@ export default function TrackPage() {
   const wsRef = useRef<WS | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const zoomRef = useRef(0);
+  const amplitudeZoomRef = useRef(1);
   const markersHostRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -66,11 +69,20 @@ export default function TrackPage() {
   const [bpbDraft, setBpbDraft] = useState("4");
   const [detecting, setDetecting] = useState(false);
   const [zoomPct, setZoomPct] = useState(0);
+  const [amplitudeZoom, setAmplitudeZoom] = useState(1);
+  const [sectionLabel, setSectionLabel] = useState("");
+  const [sectionStartBar, setSectionStartBar] = useState("1");
+  const [sectionEndBar, setSectionEndBar] = useState("8");
+  const [editingSectionIndex, setEditingSectionIndex] = useState<number | null>(null);
+  const [savingStructure, setSavingStructure] = useState(false);
+  const [structureError, setStructureError] = useState<string | null>(null);
   const axisRef = useRef<AxisMode>("sec");
   const metaRef = useRef({ bpm: 0, offset: 0, bpb: 4 });
 
   useEffect(() => {
     axisRef.current = axisMode;
+    const ws = wsRef.current;
+    if (ws?.getDuration()) ws.zoom(zoomRef.current);
   }, [axisMode]);
 
   // -------------------------------------------------------------------------
@@ -81,7 +93,7 @@ export default function TrackPage() {
     (async () => {
       const { data } = await supabase
         .from("tracks")
-        .select("id, title, recording_date, file_url, status, version_label, tempo_bpm, offset_sec, beats_per_bar")
+        .select("id, title, recording_date, file_url, status, version_label, tempo_bpm, offset_sec, beats_per_bar, structure")
         .eq("id", id)
         .single();
       if (cancelled) return;
@@ -169,7 +181,14 @@ export default function TrackPage() {
     setTempoDraft(bpm ? String(bpm) : "");
     setOffsetDraft(String(offset));
     setBpbDraft(String(bpb));
-    if (!bpm) setAxisMode("sec");
+    setAxisMode(bpm > 0 ? "measure" : "sec");
+    amplitudeZoomRef.current = 1;
+    setAmplitudeZoom(1);
+    setSectionLabel("");
+    setSectionStartBar("1");
+    setSectionEndBar("8");
+    setEditingSectionIndex(null);
+    setStructureError(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [track?.id]);
   /* eslint-enable react-hooks/set-state-in-effect */
@@ -187,6 +206,16 @@ export default function TrackPage() {
     const onWheel = (e: WheelEvent) => {
       if (!ws || !ws.getDuration()) return;
       e.preventDefault();
+      if (e.ctrlKey) {
+        const factor = e.deltaY > 0 ? 1 / 1.2 : 1.2;
+        amplitudeZoomRef.current = Math.min(
+          Math.max(amplitudeZoomRef.current * factor, VERTICAL_ZOOM_MIN),
+          VERTICAL_ZOOM_MAX
+        );
+        ws.setOptions({ barHeight: amplitudeZoomRef.current });
+        setAmplitudeZoom(amplitudeZoomRef.current);
+        return;
+      }
       if (zoomRef.current === 0)
         zoomRef.current = container.clientWidth / ws.getDuration();
       const factor = e.deltaY > 0 ? 1 / 1.3 : 1.3;
@@ -223,9 +252,7 @@ export default function TrackPage() {
         waveColor: "#94a3b8",
         progressColor: "#4f46e5",
         cursorColor: "#4f46e5",
-        barWidth: 2,
-        barGap: 2,
-        barRadius: 3,
+        barHeight: amplitudeZoomRef.current,
         plugins: [
           Timeline.create({
             height: 20,
@@ -255,21 +282,17 @@ export default function TrackPage() {
           window.sessionStorage.removeItem(SEEK_KEY(id));
         }
 
-        try {
-          const wrapper = (instance as unknown as { renderer?: { wrapper?: HTMLDivElement } })
-            .renderer?.wrapper;
-          if (wrapper && !markersHostRef.current) {
-            const host = document.createElement("div");
-            host.style.position = "absolute";
-            host.style.inset = "0";
-            host.style.pointerEvents = "none";
-            wrapper.style.position = wrapper.style.position || "relative";
-            wrapper.appendChild(host);
-            markersHostRef.current = host;
-            setComments((prev) => [...prev]);
-          }
-        } catch {
-          /* marqueurs optionnels */
+        const wrapper = instance.getWrapper();
+        if (!markersHostRef.current) {
+          const host = document.createElement("div");
+          host.style.position = "absolute";
+          host.style.inset = "0";
+          host.style.pointerEvents = "none";
+          host.style.zIndex = "1";
+          wrapper.style.position = wrapper.style.position || "relative";
+          wrapper.appendChild(host);
+          markersHostRef.current = host;
+          setComments((prev) => [...prev]);
         }
       });
 
@@ -357,6 +380,71 @@ export default function TrackPage() {
     if (!host || !duration) return;
 
     host.innerHTML = "";
+    const bpm = track?.tempo_bpm ?? 0;
+    const offset = track?.offset_sec ?? 0;
+    const beatsPerBar = track?.beats_per_bar ?? 4;
+    const barDuration = bpm > 0 ? (60 / bpm) * beatsPerBar : 0;
+
+    if (barDuration > 0 && Number.isFinite(offset) && offset >= 0) {
+      (track?.structure ?? []).forEach((section) => {
+        const { startSec, endSec } = measureRangeToSeconds(
+          section.startBar,
+          section.endBar,
+          bpm,
+          offset,
+          beatsPerBar
+        );
+        if (startSec >= duration) return;
+
+        const band = document.createElement("div");
+        band.style.position = "absolute";
+        band.style.left = `${(Math.max(0, startSec) / duration) * 100}%`;
+        band.style.width = `${(Math.max(0, Math.min(endSec, duration) - Math.max(startSec, 0)) / duration) * 100}%`;
+        band.style.top = "0";
+        band.style.bottom = "0";
+        band.style.backgroundColor = "rgba(99, 102, 241, 0.12)";
+        band.style.borderLeft = "1px solid rgba(79, 70, 229, 0.45)";
+        band.style.borderRight = "1px solid rgba(79, 70, 229, 0.45)";
+        band.style.boxSizing = "border-box";
+        band.style.pointerEvents = "none";
+        band.style.zIndex = "1";
+
+        const label = document.createElement("span");
+        label.textContent = section.label;
+        label.style.position = "absolute";
+        label.style.left = "3px";
+        label.style.top = "2px";
+        label.style.maxWidth = "calc(100% - 6px)";
+        label.style.overflow = "hidden";
+        label.style.textOverflow = "ellipsis";
+        label.style.whiteSpace = "nowrap";
+        label.style.padding = "1px 3px";
+        label.style.borderRadius = "3px";
+        label.style.backgroundColor = "rgba(255, 255, 255, 0.8)";
+        label.style.color = "#3730a3";
+        label.style.fontSize = "10px";
+        band.appendChild(label);
+        host.appendChild(band);
+      });
+
+      const firstBar = Math.max(0, Math.ceil(-offset / barDuration));
+      for (let barIndex = firstBar; ; barIndex++) {
+        const barTime = offset + barIndex * barDuration;
+        if (barTime > duration) break;
+        const line = document.createElement("div");
+        line.style.position = "absolute";
+        line.style.left = `${(barTime / duration) * 100}%`;
+        line.style.top = "0";
+        line.style.bottom = "0";
+        line.style.width = "1px";
+        line.style.backgroundColor = "rgba(79, 70, 229, 0.32)";
+        line.style.pointerEvents = "none";
+        line.style.zIndex = "2";
+        line.title = `Mesure ${barIndex + 1}`;
+        host.appendChild(line);
+      }
+    }
+
     comments
       .filter((c) => !c.parent_comment_id && c.timestamp)
       .forEach((c) => {
@@ -375,7 +463,7 @@ export default function TrackPage() {
         btn.style.backgroundColor = c.resolved ? "#9ca3af" : "#4f46e5";
         btn.style.border = "2px solid white";
         btn.style.cursor = "pointer";
-        btn.style.zIndex = "10";
+        btn.style.zIndex = "3";
 
         btn.onclick = (ev) => {
           ev.stopPropagation();
@@ -384,7 +472,14 @@ export default function TrackPage() {
 
         host.appendChild(btn);
       });
-  }, [comments, duration]);
+  }, [
+    comments,
+    duration,
+    track?.beats_per_bar,
+    track?.offset_sec,
+    track?.structure,
+    track?.tempo_bpm,
+  ]);
 
   const pickIdentity = (mid: string) => {
     saveIdentity(mid);
@@ -477,6 +572,71 @@ export default function TrackPage() {
     if (error) setFormError(error.message);
   };
 
+  const persistStructure = async (sections: TrackSection[]) => {
+    if (!track || savingStructure) return false;
+    setSavingStructure(true);
+    setStructureError(null);
+    const { error } = await supabase
+      .from("tracks")
+      .update({ structure: sections })
+      .eq("id", id);
+    setSavingStructure(false);
+    if (error) {
+      setStructureError(error.message);
+      return false;
+    }
+    setTrack((current) => current ? { ...current, structure: sections } : current);
+    setEditingSectionIndex(null);
+    return true;
+  };
+
+  const saveStructureSection = async () => {
+    const label = sectionLabel.trim();
+    const startBar = Number(sectionStartBar);
+    const endBar = Number(sectionEndBar);
+    if (!label) {
+      setStructureError("Donne un nom à cette section.");
+      return;
+    }
+    if (
+      !Number.isInteger(startBar) ||
+      !Number.isInteger(endBar) ||
+      startBar < 1 ||
+      endBar < startBar
+    ) {
+      setStructureError("Les mesures doivent être des entiers positifs et la fin après le début.");
+      return;
+    }
+    const sections = [...(track?.structure ?? [])];
+    const section = { label, startBar, endBar };
+    if (editingSectionIndex !== null && sections[editingSectionIndex]) {
+      sections[editingSectionIndex] = section;
+    } else {
+      sections.push(section);
+    }
+    sections.sort((a, b) => a.startBar - b.startBar);
+    if (await persistStructure(sections)) {
+      setSectionLabel("");
+      setSectionStartBar("1");
+      setSectionEndBar("8");
+    }
+  };
+
+  const editStructureSection = (index: number) => {
+    const section = track?.structure?.[index];
+    if (!section) return;
+    setSectionLabel(section.label);
+    setSectionStartBar(String(section.startBar));
+    setSectionEndBar(String(section.endBar));
+    setEditingSectionIndex(index);
+    setStructureError(null);
+  };
+
+  const removeStructureSection = async (index: number) => {
+    const sections = (track?.structure ?? []).filter((_, i) => i !== index);
+    await persistStructure(sections);
+  };
+
   const anchorNow = () => {
     const ws = wsRef.current;
     if (!ws || !ws.getDuration()) return;
@@ -490,6 +650,10 @@ export default function TrackPage() {
     const bpm = tempoDraft.trim() ? Number(tempoDraft) : null;
     const offset = Number(offsetDraft) || 0;
     const bpb = Number(bpbDraft) || 4;
+    if (!Number.isFinite(offset) || offset < 0) {
+      setFormError("Départ invalide.");
+      return;
+    }
     if (bpm !== null && (!Number.isFinite(bpm) || bpm <= 0)) {
       setFormError("Tempo invalide.");
       return;
@@ -502,7 +666,7 @@ export default function TrackPage() {
     };
     setTrack(next);
     metaRef.current = { bpm: bpm ?? 0, offset, bpb };
-    if (!bpm) setAxisMode("sec");
+    setAxisMode(bpm ? "measure" : "sec");
     const { error } = await supabase
       .from("tracks")
       .update({ tempo_bpm: bpm, offset_sec: offset, beats_per_bar: bpb })
@@ -523,8 +687,14 @@ export default function TrackPage() {
     setTempoDraft(String(bpm));
     const offset = Number(offsetDraft) || 0;
     const bpb = Number(bpbDraft) || 4;
+    if (!Number.isFinite(offset) || offset < 0) {
+      setFormError("Départ invalide.");
+      setDetecting(false);
+      return;
+    }
     setTrack((t) => (t ? { ...t, tempo_bpm: bpm } : t));
     metaRef.current = { bpm, offset, bpb };
+    setAxisMode("measure");
     await supabase
       .from("tracks")
       .update({ tempo_bpm: bpm, offset_sec: offset, beats_per_bar: bpb })
@@ -668,6 +838,120 @@ export default function TrackPage() {
         )}
       </div>
 
+      {track.tempo_bpm ? (
+        <section className="space-y-3 rounded-lg border p-3 dark:border-zinc-800">
+          <div>
+            <h2 className="text-sm font-semibold">Structure du morceau</h2>
+            <p className="text-xs text-zinc-500">
+              Définis les sections par plage de mesures ; elles seront repérées sur la piste.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-end gap-2 text-sm">
+            <div className="min-w-36 flex-1">
+              <label className="block text-xs text-zinc-500" htmlFor="section-label">
+                Section
+              </label>
+              <input
+                id="section-label"
+                value={sectionLabel}
+                onChange={(e) => setSectionLabel(e.target.value)}
+                placeholder="Intro, couplet, refrain…"
+                className="mt-1 w-full rounded border p-1.5 dark:bg-zinc-900 dark:border-zinc-700"
+              />
+            </div>
+            <div>
+              <label className="block text-xs text-zinc-500" htmlFor="section-start">
+                Mesure début
+              </label>
+              <input
+                id="section-start"
+                type="number"
+                min="1"
+                step="1"
+                value={sectionStartBar}
+                onChange={(e) => setSectionStartBar(e.target.value)}
+                className="mt-1 w-24 rounded border p-1.5 dark:bg-zinc-900 dark:border-zinc-700"
+              />
+            </div>
+            <div>
+              <label className="block text-xs text-zinc-500" htmlFor="section-end">
+                Mesure fin
+              </label>
+              <input
+                id="section-end"
+                type="number"
+                min="1"
+                step="1"
+                value={sectionEndBar}
+                onChange={(e) => setSectionEndBar(e.target.value)}
+                className="mt-1 w-24 rounded border p-1.5 dark:bg-zinc-900 dark:border-zinc-700"
+              />
+            </div>
+            <button
+              onClick={saveStructureSection}
+              disabled={savingStructure}
+              className="rounded bg-indigo-600 px-3 py-1.5 text-white disabled:opacity-50"
+            >
+              {savingStructure
+                ? "Enregistrement…"
+                : editingSectionIndex === null
+                  ? "Ajouter"
+                  : "Enregistrer"}
+            </button>
+            {editingSectionIndex !== null && (
+              <button
+                onClick={() => {
+                  setEditingSectionIndex(null);
+                  setSectionLabel("");
+                  setSectionStartBar("1");
+                  setSectionEndBar("8");
+                  setStructureError(null);
+                }}
+                disabled={savingStructure}
+                className="rounded border px-3 py-1.5 dark:border-zinc-700"
+              >
+                Annuler
+              </button>
+            )}
+          </div>
+          {structureError && (
+            <p className="text-sm text-red-600" role="alert">{structureError}</p>
+          )}
+          {(track.structure ?? []).length > 0 ? (
+            <ul className="flex flex-wrap gap-2">
+              {(track.structure ?? []).map((section, index) => (
+                <li
+                  key={`${section.startBar}-${section.endBar}-${section.label}-${index}`}
+                  className="flex items-center gap-2 rounded bg-indigo-50 px-2 py-1 text-xs text-indigo-900 dark:bg-indigo-950 dark:text-indigo-200"
+                >
+                  <span>{section.label} · M{section.startBar}–M{section.endBar}</span>
+                  <button
+                    onClick={() => editStructureSection(index)}
+                    disabled={savingStructure}
+                    className="underline"
+                  >
+                    Modifier
+                  </button>
+                  <button
+                    onClick={() => removeStructureSection(index)}
+                    disabled={savingStructure}
+                    className="text-red-700 underline dark:text-red-300"
+                  >
+                    Supprimer
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-xs text-zinc-400">Aucune section définie.</p>
+          )}
+        </section>
+      ) : (
+        <p className="text-xs text-zinc-400">
+          Renseigne un tempo pour définir la structure en mesures.
+        </p>
+      )}
+
       {/* Sélecteur de version (conserve la position de lecture) */}
       {versions.length > 1 && (
         <div className="flex items-center gap-2">
@@ -699,9 +983,9 @@ export default function TrackPage() {
           <div ref={containerRef} className="min-w-full" />
         )}
         <p className="text-xs text-zinc-400 mt-2">
-          Molette / + − = zoom (jusqu&apos;à la précision échantillon) · clic =
+          Molette = zoom horizontal · Ctrl + molette = zoom vertical · clic =
           navigation · clic droit = commenter à ce timing · espace = lecture ·
-          ←/→ = ±5 s
+          ←/→ = ±5 s · ordonnées ×{amplitudeZoom.toFixed(2)}
           {zoomPct > 0 && (
             <span className="ml-2 font-mono">zoom {zoomPct} px/s</span>
           )}
@@ -720,21 +1004,6 @@ export default function TrackPage() {
           className="rounded bg-indigo-100 px-4 py-2 text-indigo-900 dark:bg-indigo-950 dark:text-indigo-200"
         >
           ＋ commenter à ce moment
-        </button>
-        <button onClick={() => zoomBy(1.5)} className="rounded border px-3 py-2 dark:border-zinc-700">
-          Zoom +
-        </button>
-        <button onClick={() => zoomBy(1 / 1.5)} className="rounded border px-3 py-2 dark:border-zinc-700">
-          Zoom −
-        </button>
-        <button
-          onClick={() => {
-            zoomRef.current = 0;
-            wsRef.current?.zoom(0);
-          }}
-          className="rounded border px-4 py-2 dark:border-zinc-700"
-        >
-          Dézoomer
         </button>
       </div>
 

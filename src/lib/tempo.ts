@@ -110,6 +110,20 @@ export const fmtMeasure = (
   return `M${bar}.${beat}`;
 };
 
+export function measureRangeToSeconds(
+  startBar: number,
+  endBar: number,
+  bpm: number,
+  offsetSec = 0,
+  beatsPerBar = 4
+): { startSec: number; endSec: number } {
+  const barDuration = (60 / bpm) * beatsPerBar;
+  return {
+    startSec: offsetSec + (startBar - 1) * barDuration,
+    endSec: offsetSec + endBar * barDuration,
+  };
+}
+
 /**
  * Détecte le tempo d'un fichier audio (navigateur uniquement) :
  * fetch + decodeAudioData + estimateBpm sur le canal 0.

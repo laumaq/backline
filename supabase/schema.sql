@@ -13,6 +13,8 @@ alter table tracks add column if not exists duration real;
 alter table tracks add column if not exists tempo_bpm real;
 alter table tracks add column if not exists offset_sec real not null default 0;
 alter table tracks add column if not exists beats_per_bar integer not null default 4;
+-- Sections ordonnées avec des bornes de mesures inclusives : {label, startBar, endBar}.
+alter table tracks add column if not exists structure jsonb not null default '[]'::jsonb;
 
 -- Pyramide de peaks (JSON) pré-calculée à l'upload : pour la waveform de l'app
 -- Flutter (zoom multi-résolution sans décoder tout le fichier sur mobile).
@@ -45,7 +47,7 @@ create index if not exists setlist_items_setlist_idx on setlist_items (setlist_i
 
 -- ---------------------------------------------------------------------------
 -- RLS : lecture/écriture pour la clé anon (usage interne).
--- À adapter si tu introduis l'authentification Supabase plus tard.
+-- Le portail web conserve ce fonctionnement ; l'app Flutter utilise Auth.
 -- ---------------------------------------------------------------------------
 alter table setlists enable row level security;
 alter table setlist_items enable row level security;
@@ -55,6 +57,14 @@ create policy "setlists anon all" on setlists for all to anon using (true) with 
 
 drop policy if exists "setlist_items anon all" on setlist_items;
 create policy "setlist_items anon all" on setlist_items for all to anon using (true) with check (true);
+
+-- ---------------------------------------------------------------------------
+-- Lien compte Auth (app Flutter) <-> membre
+-- ---------------------------------------------------------------------------
+alter table members add column if not exists user_id uuid references auth.users(id) on delete cascade;
+create unique index if not exists members_user_id_idx on members (user_id);
+-- Après création d'un compte Auth, l'admin le lie au membre correspondant :
+-- update members set user_id = '<auth uid>' where id = '<member id>';
 
 -- ---------------------------------------------------------------------------
 -- Bucket privé : retirer l'accès public, le portail passe en URLs signées.

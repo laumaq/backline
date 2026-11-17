@@ -10,6 +10,13 @@ export type Track = {
   offset_sec?: number | null;
   beats_per_bar?: number | null;
   peaks?: unknown;
+  structure?: TrackSection[] | null;
+};
+
+export type TrackSection = {
+  label: string;
+  startBar: number;
+  endBar: number;
 };
 
 export type Member = { id: string; name: string };

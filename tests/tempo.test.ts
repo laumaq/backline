@@ -1,6 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { estimateBpm, measureOf, fmtMeasure } from "../src/lib/tempo.ts";
+import {
+  estimateBpm,
+  fmtMeasure,
+  measureOf,
+  measureRangeToSeconds,
+} from "../src/lib/tempo.ts";
 import { fmtCs } from "../src/lib/format.ts";
 
 // Génère une piste de "clics" à un tempo donné (burst de bruit décroissant)
@@ -69,6 +74,13 @@ test("measureOf en 3/4", () => {
 test("fmtMeasure formate M{mesure}.{temps}", () => {
   assert.equal(fmtMeasure(2.0, 120, 0, 4), "M2.1");
   assert.equal(fmtMeasure(0.75, 120, 0, 4), "M1.2");
+});
+
+test("measureRangeToSeconds convertit les bornes inclusives d'une structure", () => {
+  assert.deepEqual(measureRangeToSeconds(3, 4, 120, 1, 4), {
+    startSec: 5,
+    endSec: 9,
+  });
 });
 
 test("fmtCs formate mm:ss.cc", () => {
