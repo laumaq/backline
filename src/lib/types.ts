@@ -17,6 +17,7 @@ export type TrackSection = {
   label: string;
   startBar: number;
   endBar: number;
+  color?: string;
 };
 
 export type Member = { id: string; name: string };

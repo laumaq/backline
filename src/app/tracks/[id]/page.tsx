@@ -9,6 +9,12 @@ import { supabase, trackSignedUrl, loadIdentity, saveIdentity, subscribeIdentity
 import { fmt, fmtCs, frDate, frDateTime, tsToSec } from "@/lib/format";
 import { detectTempo, fmtMeasure, measureRangeToSeconds } from "@/lib/tempo";
 import { CommentRow, Member, CommentType, Track, TrackSection, TRACK_STATUSES } from "@/lib/types";
+import {
+  sectionColorForRange,
+  SECTION_COLORS,
+  sectionColorToRgba,
+  withSectionColors,
+} from "@/lib/structure";
 import CommentContent from "@/components/CommentContent";
 
 type Filter = "all" | "mine" | "forme" | "unresolved";
@@ -73,6 +79,8 @@ export default function TrackPage() {
   const [sectionLabel, setSectionLabel] = useState("");
   const [sectionStartBar, setSectionStartBar] = useState("1");
   const [sectionEndBar, setSectionEndBar] = useState("8");
+  const [sectionColor, setSectionColor] = useState<string>(SECTION_COLORS[0]);
+  const [customSectionColor, setCustomSectionColor] = useState(false);
   const [editingSectionIndex, setEditingSectionIndex] = useState<number | null>(null);
   const [savingStructure, setSavingStructure] = useState(false);
   const [structureError, setStructureError] = useState<string | null>(null);
@@ -187,6 +195,8 @@ export default function TrackPage() {
     setSectionLabel("");
     setSectionStartBar("1");
     setSectionEndBar("8");
+    setSectionColor(sectionColorForRange(track.structure ?? [], 1));
+    setCustomSectionColor(false);
     setEditingSectionIndex(null);
     setStructureError(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -386,7 +396,7 @@ export default function TrackPage() {
     const barDuration = bpm > 0 ? (60 / bpm) * beatsPerBar : 0;
 
     if (barDuration > 0 && Number.isFinite(offset) && offset >= 0) {
-      (track?.structure ?? []).forEach((section) => {
+      withSectionColors(track?.structure ?? []).forEach((section) => {
         const { startSec, endSec } = measureRangeToSeconds(
           section.startBar,
           section.endBar,
@@ -402,9 +412,10 @@ export default function TrackPage() {
         band.style.width = `${(Math.max(0, Math.min(endSec, duration) - Math.max(startSec, 0)) / duration) * 100}%`;
         band.style.top = "0";
         band.style.bottom = "0";
-        band.style.backgroundColor = "rgba(99, 102, 241, 0.12)";
-        band.style.borderLeft = "1px solid rgba(79, 70, 229, 0.45)";
-        band.style.borderRight = "1px solid rgba(79, 70, 229, 0.45)";
+        const color = section.color ?? SECTION_COLORS[0];
+        band.style.backgroundColor = sectionColorToRgba(color, 0.16);
+        band.style.borderLeft = `2px solid ${sectionColorToRgba(color, 0.8)}`;
+        band.style.borderRight = `2px solid ${sectionColorToRgba(color, 0.8)}`;
         band.style.boxSizing = "border-box";
         band.style.pointerEvents = "none";
         band.style.zIndex = "1";
@@ -420,8 +431,8 @@ export default function TrackPage() {
         label.style.whiteSpace = "nowrap";
         label.style.padding = "1px 3px";
         label.style.borderRadius = "3px";
-        label.style.backgroundColor = "rgba(255, 255, 255, 0.8)";
-        label.style.color = "#3730a3";
+        label.style.backgroundColor = sectionColorToRgba(color, 0.88);
+        label.style.color = "#18181b";
         label.style.fontSize = "10px";
         band.appendChild(label);
         host.appendChild(band);
@@ -607,8 +618,12 @@ export default function TrackPage() {
       setStructureError("Les mesures doivent être des entiers positifs et la fin après le début.");
       return;
     }
-    const sections = [...(track?.structure ?? [])];
-    const section = { label, startBar, endBar };
+    const sections = withSectionColors(track?.structure ?? []);
+    const color =
+      editingSectionIndex === null && !customSectionColor
+        ? sectionColorForRange(sections, startBar)
+        : sectionColor;
+    const section = { label, startBar, endBar, color };
     if (editingSectionIndex !== null && sections[editingSectionIndex]) {
       sections[editingSectionIndex] = section;
     } else {
@@ -619,15 +634,19 @@ export default function TrackPage() {
       setSectionLabel("");
       setSectionStartBar("1");
       setSectionEndBar("8");
+      setSectionColor(sectionColorForRange(sections, 1));
+      setCustomSectionColor(false);
     }
   };
 
   const editStructureSection = (index: number) => {
-    const section = track?.structure?.[index];
+    const section = withSectionColors(track?.structure ?? [])[index];
     if (!section) return;
     setSectionLabel(section.label);
     setSectionStartBar(String(section.startBar));
     setSectionEndBar(String(section.endBar));
+    setSectionColor(section.color ?? SECTION_COLORS[0]);
+    setCustomSectionColor(true);
     setEditingSectionIndex(index);
     setStructureError(null);
   };
@@ -869,7 +888,17 @@ export default function TrackPage() {
                 min="1"
                 step="1"
                 value={sectionStartBar}
-                onChange={(e) => setSectionStartBar(e.target.value)}
+                onChange={(e) => {
+                  setSectionStartBar(e.target.value);
+                  if (!customSectionColor) {
+                    setSectionColor(
+                      sectionColorForRange(
+                        track.structure ?? [],
+                        Number(e.target.value) || 1
+                      )
+                    );
+                  }
+                }}
                 className="mt-1 w-24 rounded border p-1.5 dark:bg-zinc-900 dark:border-zinc-700"
               />
             </div>
@@ -905,6 +934,8 @@ export default function TrackPage() {
                   setSectionLabel("");
                   setSectionStartBar("1");
                   setSectionEndBar("8");
+                  setSectionColor(sectionColorForRange(track.structure ?? [], 1));
+                  setCustomSectionColor(false);
                   setStructureError(null);
                 }}
                 disabled={savingStructure}
@@ -913,16 +944,36 @@ export default function TrackPage() {
                 Annuler
               </button>
             )}
+            <div className="flex items-center gap-2">
+              <label className="text-xs text-zinc-500" htmlFor="section-color">
+                Couleur
+              </label>
+              <input
+                id="section-color"
+                type="color"
+                value={sectionColor}
+                onChange={(e) => {
+                  setSectionColor(e.target.value);
+                  setCustomSectionColor(true);
+                }}
+                className="h-9 w-12 cursor-pointer rounded border bg-white p-1 dark:border-zinc-700 dark:bg-zinc-900"
+                aria-label="Couleur de la section"
+              />
+            </div>
           </div>
           {structureError && (
             <p className="text-sm text-red-600" role="alert">{structureError}</p>
           )}
           {(track.structure ?? []).length > 0 ? (
             <ul className="flex flex-wrap gap-2">
-              {(track.structure ?? []).map((section, index) => (
+              {withSectionColors(track.structure ?? []).map((section, index) => (
                 <li
                   key={`${section.startBar}-${section.endBar}-${section.label}-${index}`}
-                  className="flex items-center gap-2 rounded bg-indigo-50 px-2 py-1 text-xs text-indigo-900 dark:bg-indigo-950 dark:text-indigo-200"
+                  className="flex items-center gap-2 rounded border px-2 py-1 text-xs text-zinc-900 dark:text-zinc-100"
+                  style={{
+                    backgroundColor: sectionColorToRgba(section.color ?? SECTION_COLORS[0], 0.16),
+                    borderColor: sectionColorToRgba(section.color ?? SECTION_COLORS[0], 0.7),
+                  }}
                 >
                   <span>{section.label} · M{section.startBar}–M{section.endBar}</span>
                   <button

@@ -13,7 +13,7 @@ alter table tracks add column if not exists duration real;
 alter table tracks add column if not exists tempo_bpm real;
 alter table tracks add column if not exists offset_sec real not null default 0;
 alter table tracks add column if not exists beats_per_bar integer not null default 4;
--- Sections ordonnées avec des bornes de mesures inclusives : {label, startBar, endBar}.
+-- Sections ordonnées : {label, startBar, endBar, color} avec bornes inclusives.
 alter table tracks add column if not exists structure jsonb not null default '[]'::jsonb;
 
 -- Pyramide de peaks (JSON) pré-calculée à l'upload : pour la waveform de l'app

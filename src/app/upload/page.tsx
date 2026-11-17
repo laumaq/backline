@@ -7,9 +7,20 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import { slugify } from "@/lib/format";
-import { TRACK_STATUSES } from "@/lib/types";
+import { TrackSection, TRACK_STATUSES } from "@/lib/types";
+import { withSectionColors } from "@/lib/structure";
 
 const MAX_SIZE_MB = 200;
+
+type LatestVersion = {
+  id: string;
+  recording_date: string;
+  version_label: string | null;
+  tempo_bpm: number | null;
+  offset_sec: number | null;
+  beats_per_bar: number | null;
+  structure: TrackSection[] | null;
+};
 
 export default function UploadPage() {
   const router = useRouter();
@@ -21,6 +32,10 @@ export default function UploadPage() {
   const [file, setFile] = useState<File | null>(null);
   const [durationSec, setDurationSec] = useState<number | null>(null);
   const [titles, setTitles] = useState<string[]>([]);
+  const [latestVersion, setLatestVersion] = useState<LatestVersion | null>(null);
+  const [importStructure, setImportStructure] = useState(true);
+  const [structureLookupError, setStructureLookupError] = useState<string | null>(null);
+  const [structureLookupPending, setStructureLookupPending] = useState(false);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState(0);
   const [dragOver, setDragOver] = useState(false);
@@ -35,6 +50,38 @@ export default function UploadPage() {
         if (data) setTitles([...new Set(data.map((t) => t.title))].sort());
       });
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const selectedTitle = title.trim();
+    if (!selectedTitle) return;
+
+    supabase
+      .from("tracks")
+      .select("id, recording_date, version_label, tempo_bpm, offset_sec, beats_per_bar, structure")
+      .eq("title", selectedTitle)
+      .order("recording_date", { ascending: false })
+      .limit(1)
+      .maybeSingle()
+      .then(({ data, error }) => {
+        if (cancelled) return;
+        if (error) {
+          setStructureLookupError(error.message);
+          setLatestVersion(null);
+          setStructureLookupPending(false);
+          return;
+        }
+        setStructureLookupError(null);
+        const latest = data as LatestVersion | null;
+        setLatestVersion(latest);
+        setImportStructure(Boolean(latest?.structure?.length));
+        setStructureLookupPending(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [title]);
 
   const pickFile = (f: File | null) => {
     if (!f) return;
@@ -104,7 +151,16 @@ export default function UploadPage() {
       status,
       version_label: versionLabel.trim() || null,
       duration: durationSec && Number.isFinite(durationSec) ? durationSec : null,
-      tempo_bpm: tempo.trim() ? Number(tempo) : null,
+      tempo_bpm: tempo.trim()
+        ? Number(tempo)
+        : importStructure
+          ? latestVersion?.tempo_bpm ?? null
+          : null,
+      offset_sec: importStructure ? latestVersion?.offset_sec ?? 0 : 0,
+      beats_per_bar: importStructure ? latestVersion?.beats_per_bar ?? 4 : 4,
+      structure: importStructure
+        ? withSectionColors(latestVersion?.structure ?? [])
+        : [],
     });
     if (dbErr) {
       setError(dbErr.message);
@@ -128,7 +184,18 @@ export default function UploadPage() {
           id="title"
           list="existing-titles"
           value={title}
-          onChange={(e) => setTitle(e.target.value)}
+          onChange={(e) => {
+            const value = e.target.value;
+            setTitle(value);
+            setLatestVersion(null);
+            setStructureLookupError(null);
+            setImportStructure(true);
+            if (!value.trim()) {
+              setStructureLookupPending(false);
+            } else {
+              setStructureLookupPending(true);
+            }
+          }}
           className="mt-1 w-full rounded border p-2"
           placeholder="ex. Corbo-rageux"
         />
@@ -141,6 +208,34 @@ export default function UploadPage() {
           Choisis un titre existant pour ajouter une version du même morceau.
         </p>
       </div>
+
+      {latestVersion?.structure?.length ? (
+        <div className="rounded border border-indigo-200 bg-indigo-50 p-3 text-sm dark:border-indigo-900 dark:bg-indigo-950">
+          <label className="flex items-start gap-2">
+            <input
+              type="checkbox"
+              checked={importStructure}
+              onChange={(e) => setImportStructure(e.target.checked)}
+              className="mt-1"
+            />
+            <span>
+              <span className="font-medium">Importer la structure de la dernière version</span>
+              <span className="block text-xs text-zinc-600 dark:text-zinc-300">
+                {new Date(`${latestVersion.recording_date}T00:00:00`).toLocaleDateString("fr-BE")}
+                {latestVersion.version_label ? ` · ${latestVersion.version_label}` : ""}
+                {" — "}
+                {latestVersion.structure.length} sections, avec leurs couleurs et le tempo/métrique.
+              </span>
+            </span>
+          </label>
+        </div>
+      ) : structureLookupError ? (
+        <p className="text-sm text-red-600" role="alert">
+          Impossible de vérifier la structure de la dernière version : {structureLookupError}
+        </p>
+      ) : structureLookupPending ? (
+        <p className="text-xs text-zinc-500">Vérification de la dernière version…</p>
+      ) : null}
 
       <div className="grid grid-cols-2 gap-4">
         <div>
@@ -171,7 +266,7 @@ export default function UploadPage() {
 
       <div>
         <label className="block text-sm font-medium" htmlFor="tempo">
-          Tempo en BPM (optionnel — ou détectable plus tard sur la page du morceau)
+          Tempo en BPM (optionnel — hérité de la dernière version si la structure est importée)
         </label>
         <input
           id="tempo"
@@ -273,7 +368,7 @@ export default function UploadPage() {
       <div className="flex gap-3">
         <button
           onClick={upload}
-          disabled={busy || !file || !title || !date}
+          disabled={busy || structureLookupPending || !file || !title || !date}
           className="rounded bg-blue-600 px-4 py-2 text-white disabled:opacity-50"
         >
           {busy ? "Envoi…" : "Uploader"}
