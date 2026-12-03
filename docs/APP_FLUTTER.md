@@ -27,6 +27,8 @@ Backend 100 % partagé : même projet Supabase (REST + Storage signé + Realtime
 | `/` | `TracksListScreen` (groupement par titre, statut, lecteur inline) |
 | `/tracks/[id]` | `TrackDetailScreen` (waveform, commentaires ancrés, realtime, filtres, version A/B avec position conservée) |
 | `/upload` | `UploadScreen` |
+| `/record` | `RecordScreen` (micro, WAV PCM, wakelock ; upload signé direct) |
+| `/edit` | `EditScreen` (remplacer M.x–M.y par un extrait d'une autre version, crossfade + RMS, sous-version) |
 | `/setlists`, `/setlists/[id]` | `SetlistListScreen`, `SetlistDetailScreen` |
 
 ## Phases
@@ -34,9 +36,9 @@ Backend 100 % partagé : même projet Supabase (REST + Storage signé + Realtime
 0. ✅ Fait : squelette compilable (`mobile/`), Auth (login/gate/membre lié), `schema.sql` v2 (`members.user_id` + policies commentés).
 1. ✅ Fait : `TracksListScreen` + lecteur global + URLs signées.
 2. TrackDetail : waveform depuis `tracks.peaks`, zoom multi-résolution, commentaires `#mm:ss` cliquables, realtime, filtres, édition/suppression, résolu, tempo/mesures (axe M12.3), switch de version avec position conservée.
-3. Upload : `file_picker`, datalist titres, durée via metadata, tempo manuel + détection (algorithme tempo à porter en Dart ou calcul côté web à l'upload), upload signé.
+3. ✅ Enregistrement micro (`RecordScreen`, `record` + wakelock) et édition de sections (`EditScreen` : splice en Dart pur `core/audio_edit.dart` + décodage ffmpeg, upload signé comme sous-version). Reste : upload fichier existant (`file_picker`, durée, tempo manuel + détection, upload signé).
 4. Setlists : `ReorderableListView`, notes, durée totale, export via `share_plus`.
-5. Polish : cache offline, `audio_service`, notifications push (FCM/APNs — rendu possible par Auth).
+5. Polish : cache offline, `audio_service`, vrai enregistrement écran éteint (service foreground Android + `FOREGROUND_SERVICE_MICROPHONE`), notifications push (FCM/APNs — rendu possible par Auth).
 
 ## Notes
 

@@ -42,3 +42,44 @@ double tsToSec(String ts) {
   final s = int.tryParse(parts.length > 1 ? parts[1] : '0') ?? 0;
   return (m * 60 + s).toDouble();
 }
+
+/// Portage de slugify (web) : minuscules, sans accents, tirets.
+String slugify(String input) {
+  const accents = {
+    'à': 'a',
+    'â': 'a',
+    'ä': 'a',
+    'á': 'a',
+    'ã': 'a',
+    'å': 'a',
+    'é': 'e',
+    'è': 'e',
+    'ê': 'e',
+    'ë': 'e',
+    'î': 'i',
+    'ï': 'i',
+    'í': 'i',
+    'ô': 'o',
+    'ö': 'o',
+    'ó': 'o',
+    'õ': 'o',
+    'ù': 'u',
+    'û': 'u',
+    'ü': 'u',
+    'ú': 'u',
+    'ç': 'c',
+    'ñ': 'n',
+    'ÿ': 'y',
+  };
+  final buf = StringBuffer();
+  for (final r in input.trim().toLowerCase().runes) {
+    final ch = String.fromCharCode(r);
+    buf.write(accents[ch] ?? ch);
+  }
+  final slug = buf
+      .toString()
+      .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
+      .replaceAll(RegExp(r'^-+|-+$'), '');
+  final trimmed = slug.length > 60 ? slug.substring(0, 60) : slug;
+  return trimmed.isEmpty ? 'track' : trimmed;
+}

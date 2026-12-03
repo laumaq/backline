@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import 'features/auth/auth_gate.dart';
+import 'features/edit/edit_screen.dart';
+import 'features/record/record_screen.dart';
 
 class App extends StatelessWidget {
   const App({super.key});
@@ -12,6 +14,15 @@ class App extends StatelessWidget {
       initialLocation: '/',
       routes: [
         GoRoute(path: '/', builder: (context, state) => const AuthGate()),
+        GoRoute(
+          path: '/record',
+          builder: (context, state) => const RecordScreen(),
+        ),
+        GoRoute(
+          path: '/edit',
+          builder: (context, state) =>
+              EditScreen(baseId: state.uri.queryParameters['base']),
+        ),
       ],
     );
     return MaterialApp.router(
