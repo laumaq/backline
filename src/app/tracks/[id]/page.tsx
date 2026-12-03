@@ -1056,6 +1056,12 @@ export default function TrackPage() {
         >
           ＋ commenter à ce moment
         </button>
+        <Link
+          href={`/edit?base=${id}`}
+          className="rounded border px-4 py-2 text-sm hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
+        >
+          ✂️ Remplacer une section…
+        </Link>
       </div>
 
       {/* Sélection identité (persistée) */}
