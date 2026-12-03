@@ -15,6 +15,9 @@ export default function Nav() {
         <Link href="/setlists" className={link}>
           Setlists
         </Link>
+        <Link href="/record" className={link}>
+          Enregistrer
+        </Link>
         <Link
           href="/upload"
           className="ml-auto inline-block rounded bg-blue-600 px-3 py-1.5 text-sm text-white hover:bg-blue-700"

@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
-import { slugify } from "@/lib/format";
+import { uploadTrack } from "@/lib/trackUpload";
 import { TrackSection, TRACK_STATUSES } from "@/lib/types";
 import { withSectionColors } from "@/lib/structure";
 
@@ -113,57 +113,31 @@ export default function UploadPage() {
     setError(null);
     setProgress(0);
 
-    const path = `${slugify(title)}/${crypto.randomUUID()}-${slugify(file.name)}`;
-
-    const xhr = new XMLHttpRequest();
-    const { data: signed } = await supabase.storage
-      .from("tracks")
-      .createSignedUploadUrl(path);
-
-    if (!signed?.signedUrl) {
-      setError("Impossible de préparer l'upload (bucket privé non configuré ?).");
-      setBusy(false);
-      return;
-    }
-
-    await new Promise<void>((resolve, reject) => {
-      xhr.open("PUT", signed.signedUrl);
-      xhr.setRequestHeader("Content-Type", file.type || "application/octet-stream");
-      xhr.upload.onprogress = (e) => {
-        if (e.lengthComputable) setProgress(Math.round((e.loaded / e.total) * 100));
-      };
-      xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error(`HTTP ${xhr.status}`)));
-      xhr.onerror = () => reject(new Error("Erreur réseau pendant l'upload."));
-      xhr.send(file);
-    }).catch((e: Error) => {
-      setError(e.message);
-      setBusy(false);
-      return;
-    });
-
-    if (xhr.status < 200 || xhr.status >= 300) return;
-    setProgress(100);
-
-    const { error: dbErr } = await supabase.from("tracks").insert({
-      title,
-      recording_date: date,
-      file_url: path,
-      status,
-      version_label: versionLabel.trim() || null,
-      duration: durationSec && Number.isFinite(durationSec) ? durationSec : null,
-      tempo_bpm: tempo.trim()
-        ? Number(tempo)
-        : importStructure
-          ? latestVersion?.tempo_bpm ?? null
-          : null,
-      offset_sec: importStructure ? latestVersion?.offset_sec ?? 0 : 0,
-      beats_per_bar: importStructure ? latestVersion?.beats_per_bar ?? 4 : 4,
-      structure: importStructure
-        ? withSectionColors(latestVersion?.structure ?? [])
-        : [],
-    });
-    if (dbErr) {
-      setError(dbErr.message);
+    const err = await uploadTrack(
+      {
+        file,
+        fileName: file.name,
+        contentType: file.type,
+        title,
+        recordingDate: date,
+        status,
+        versionLabel,
+        duration: durationSec,
+        tempoBpm: tempo.trim()
+          ? Number(tempo)
+          : importStructure
+            ? latestVersion?.tempo_bpm ?? null
+            : null,
+        offsetSec: importStructure ? latestVersion?.offset_sec ?? 0 : 0,
+        beatsPerBar: importStructure ? latestVersion?.beats_per_bar ?? 4 : 4,
+        structure: importStructure
+          ? withSectionColors(latestVersion?.structure ?? [])
+          : [],
+      },
+      setProgress
+    );
+    if (err) {
+      setError(err);
       setBusy(false);
       return;
     }
