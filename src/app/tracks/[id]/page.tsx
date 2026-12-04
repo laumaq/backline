@@ -73,6 +73,9 @@ export default function TrackPage() {
   const [tempoDraft, setTempoDraft] = useState("");
   const [offsetDraft, setOffsetDraft] = useState("0");
   const [bpbDraft, setBpbDraft] = useState("4");
+  const [keyDraft, setKeyDraft] = useState("");
+  const [capoDraft, setCapoDraft] = useState("");
+  const [tagsDraft, setTagsDraft] = useState("");
   const [detecting, setDetecting] = useState(false);
   const [zoomPct, setZoomPct] = useState(0);
   const [amplitudeZoom, setAmplitudeZoom] = useState(1);
@@ -101,7 +104,7 @@ export default function TrackPage() {
     (async () => {
       const { data } = await supabase
         .from("tracks")
-        .select("id, title, recording_date, file_url, status, version_label, tempo_bpm, offset_sec, beats_per_bar, structure")
+        .select("id, title, recording_date, file_url, status, version_label, tempo_bpm, offset_sec, beats_per_bar, key_signature, capo, tags, structure")
         .eq("id", id)
         .single();
       if (cancelled) return;
@@ -189,6 +192,9 @@ export default function TrackPage() {
     setTempoDraft(bpm ? String(bpm) : "");
     setOffsetDraft(String(offset));
     setBpbDraft(String(bpb));
+    setKeyDraft(track.key_signature ?? "");
+    setCapoDraft(track.capo != null ? String(track.capo) : "");
+    setTagsDraft((track.tags ?? []).join(", "));
     setAxisMode(bpm > 0 ? "measure" : "sec");
     amplitudeZoomRef.current = 1;
     setAmplitudeZoom(1);
@@ -677,18 +683,35 @@ export default function TrackPage() {
       setFormError("Tempo invalide.");
       return;
     }
+    const key = keyDraft.trim() || null;
+    const capoRaw = capoDraft.trim();
+    const capo = capoRaw ? Number(capoRaw) : null;
+    const tags = tagsDraft
+      .split(",")
+      .map((t) => t.trim())
+      .filter(Boolean);
     const next = {
       ...track,
       tempo_bpm: bpm,
       offset_sec: offset,
       beats_per_bar: bpb,
+      key_signature: key,
+      capo,
+      tags,
     };
     setTrack(next);
     metaRef.current = { bpm: bpm ?? 0, offset, bpb };
     setAxisMode(bpm ? "measure" : "sec");
     const { error } = await supabase
       .from("tracks")
-      .update({ tempo_bpm: bpm, offset_sec: offset, beats_per_bar: bpb })
+      .update({
+        tempo_bpm: bpm,
+        offset_sec: offset,
+        beats_per_bar: bpb,
+        key_signature: key,
+        capo,
+        tags,
+      })
       .eq("id", id);
     if (error) setFormError(error.message);
   };
@@ -825,6 +848,44 @@ export default function TrackPage() {
               </option>
             ))}
           </select>
+        </div>
+        <div>
+          <label className="block text-xs text-zinc-500" htmlFor="key">
+            Tonalité
+          </label>
+          <input
+            id="key"
+            value={keyDraft}
+            onChange={(e) => setKeyDraft(e.target.value)}
+            placeholder="ex. Mi mineur"
+            className="mt-1 w-32 rounded border p-1.5 dark:bg-zinc-900 dark:border-zinc-700"
+          />
+        </div>
+        <div>
+          <label className="block text-xs text-zinc-500" htmlFor="capo">
+            Capo
+          </label>
+          <input
+            id="capo"
+            type="number"
+            min="0"
+            max="12"
+            value={capoDraft}
+            onChange={(e) => setCapoDraft(e.target.value)}
+            className="mt-1 w-20 rounded border p-1.5 dark:bg-zinc-900 dark:border-zinc-700"
+          />
+        </div>
+        <div className="min-w-40 flex-1">
+          <label className="block text-xs text-zinc-500" htmlFor="tags">
+            Tags (séparés par des virgules)
+          </label>
+          <input
+            id="tags"
+            value={tagsDraft}
+            onChange={(e) => setTagsDraft(e.target.value)}
+            placeholder="ex. énergique, reprise"
+            className="mt-1 w-full rounded border p-1.5 dark:bg-zinc-900 dark:border-zinc-700"
+          />
         </div>
         <button
           onClick={saveMeta}

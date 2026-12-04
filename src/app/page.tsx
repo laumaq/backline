@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { supabase, trackSignedUrl } from "@/lib/supabase";
 import { frDate } from "@/lib/format";
-import { Track, statusBadge, statusLabel } from "@/lib/types";
+import { Track, TRACK_STATUSES, statusBadge, statusLabel } from "@/lib/types";
 import { TrackCardSkeleton } from "@/components/Skeleton";
 
 export default function Home() {
@@ -14,11 +14,16 @@ export default function Home() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [urls, setUrls] = useState<Record<string, string>>({});
+  const [query, setQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [tagFilter, setTagFilter] = useState<string>("all");
 
   useEffect(() => {
     supabase
       .from("tracks")
-      .select("id, title, recording_date, file_url, status, version_label")
+      .select(
+        "id, title, recording_date, file_url, status, version_label, key_signature, capo, tags"
+      )
       .order("recording_date", { ascending: false })
       .then(({ data, error }) => {
         if (error) setError(error.message);
@@ -54,8 +59,23 @@ export default function Home() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tracks]);
 
+  // Recherche plein texte (titre, tag, tonalité) + filtres statut/tag
+  const q = query.trim().toLowerCase();
+  const filtered = tracks.filter((t) => {
+    if (statusFilter !== "all" && (t.status ?? "draft") !== statusFilter) return false;
+    if (tagFilter !== "all" && !(t.tags ?? []).includes(tagFilter)) return false;
+    if (!q) return true;
+    return (
+      t.title.toLowerCase().includes(q) ||
+      (t.key_signature ?? "").toLowerCase().includes(q) ||
+      (t.tags ?? []).some((tag) => tag.toLowerCase().includes(q))
+    );
+  });
+
+  const allTags = [...new Set(filtered.flatMap((t) => t.tags ?? []))].sort();
+
   // Regroupe les versions par titre de morceau
-  const byTitle = tracks.reduce<Record<string, Track[]>>((acc, t) => {
+  const byTitle = filtered.reduce<Record<string, Track[]>>((acc, t) => {
     (acc[t.title] ||= []).push(t);
     return acc;
   }, {});
@@ -71,6 +91,41 @@ export default function Home() {
   return (
     <main className="max-w-3xl mx-auto p-8 space-y-10">
         <h1 className="text-3xl font-bold">Morceaux</h1>
+
+        <div className="flex gap-2 flex-wrap items-center">
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Rechercher (titre, tag, tonalité)…"
+            className="rounded border px-3 py-1.5 text-sm flex-1 min-w-48 dark:bg-zinc-900 dark:border-zinc-700"
+          />
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="rounded border p-1.5 text-sm bg-white dark:bg-zinc-900 dark:border-zinc-700"
+            title="Filtrer par statut"
+          >
+            <option value="all">Tous les statuts</option>
+            {TRACK_STATUSES.map((s) => (
+              <option key={s.value} value={s.value}>
+                {s.label}
+              </option>
+            ))}
+          </select>
+          <select
+            value={tagFilter}
+            onChange={(e) => setTagFilter(e.target.value)}
+            className="rounded border p-1.5 text-sm bg-white dark:bg-zinc-900 dark:border-zinc-700"
+            title="Filtrer par tag"
+          >
+            <option value="all">Tous les tags</option>
+            {allTags.map((tag) => (
+              <option key={tag} value={tag}>
+                {tag}
+              </option>
+            ))}
+          </select>
+        </div>
 
         {loading && (
           <div className="space-y-6">
@@ -127,6 +182,28 @@ export default function Home() {
                   <p className="text-sm text-zinc-500">
                     Enregistré le {frDate(latest.recording_date)}
                   </p>
+                  {(latest.key_signature || latest.capo != null || (latest.tags ?? []).length > 0) && (
+                    <div className="flex gap-1 flex-wrap">
+                      {latest.key_signature && (
+                        <span className="rounded bg-zinc-100 px-2 py-0.5 text-xs dark:bg-zinc-800">
+                          🎵 {latest.key_signature}
+                        </span>
+                      )}
+                      {latest.capo != null && (
+                        <span className="rounded bg-zinc-100 px-2 py-0.5 text-xs dark:bg-zinc-800">
+                          capo {latest.capo}
+                        </span>
+                      )}
+                      {(latest.tags ?? []).map((tag) => (
+                        <span
+                          key={tag}
+                          className="rounded bg-indigo-100 px-2 py-0.5 text-xs text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200"
+                        >
+                          #{tag}
+                        </span>
+                      ))}
+                    </div>
+                  )}
                   <div className="flex items-center gap-4">
                     {latestUrl ? (
                       <audio controls src={latestUrl} className="flex-1" preload="none" />

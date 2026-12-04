@@ -9,6 +9,9 @@ export type Track = {
   tempo_bpm?: number | null;
   offset_sec?: number | null;
   beats_per_bar?: number | null;
+  key_signature?: string | null;
+  capo?: number | null;
+  tags?: string[] | null;
   peaks?: unknown;
   structure?: TrackSection[] | null;
 };
@@ -49,7 +52,45 @@ export type SetlistItem = {
   track_id: string;
   position: number;
   notes: string | null;
+  key_signature?: string | null;
+  capo?: number | null;
   track?: Pick<Track, "id" | "title" | "recording_date" | "file_url" | "status" | "duration">;
+};
+
+export type TaskStatus = "todo" | "in_progress" | "done";
+
+export type Task = {
+  id: string;
+  title: string;
+  description: string | null;
+  status: TaskStatus;
+  assignee_id: string | null;
+  track_id: string | null;
+  due_date: string | null;
+  created_at: string;
+  updated_at: string | null;
+  assignee?: { name: string } | null;
+  track?: { title: string } | null;
+};
+
+export type Rehearsal = {
+  id: string;
+  title: string | null;
+  starts_at: string;
+  place: string | null;
+  notes: string | null;
+  created_at: string;
+};
+
+export type Event = {
+  id: string;
+  name: string;
+  starts_at: string;
+  place: string | null;
+  setlist_id: string | null;
+  notes: string | null;
+  created_at: string;
+  setlist?: { name: string } | null;
 };
 
 export type TrackStatus = {
