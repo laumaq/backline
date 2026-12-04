@@ -6,6 +6,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:just_audio/just_audio.dart';
@@ -55,6 +56,7 @@ class _RecordScreenState extends ConsumerState<RecordScreen> {
     _previewPlayer.dispose();
     _title.dispose();
     _version.dispose();
+    unawaited(FlutterForegroundTask.stopService());
     unawaited(WakelockPlus.disable());
     super.dispose();
   }
@@ -70,6 +72,16 @@ class _RecordScreenState extends ConsumerState<RecordScreen> {
       setState(() => _error = 'Permission micro refusée.');
       return;
     }
+    // Service foreground Android : l'enregistrement continue 100 % écran
+    // éteint (la notification est obligatoire pour un service foreground).
+    final notifPerm = await FlutterForegroundTask.checkNotificationPermission();
+    if (notifPerm != NotificationPermission.granted) {
+      await FlutterForegroundTask.requestNotificationPermission();
+    }
+    await FlutterForegroundTask.startService(
+      notificationTitle: 'Enregistrement en cours',
+      notificationText: 'Le micro enregistre, même écran éteint.',
+    );
     final dir = await getTemporaryDirectory();
     final path =
         '${dir.path}/enregistrement-${DateTime.now().millisecondsSinceEpoch}.wav';
@@ -92,6 +104,7 @@ class _RecordScreenState extends ConsumerState<RecordScreen> {
     final path = await _recorder.stop();
     _timer?.cancel();
     _timer = null;
+    await FlutterForegroundTask.stopService();
     await WakelockPlus.disable();
     if (!mounted) return;
     setState(() {
@@ -192,7 +205,7 @@ class _RecordScreenState extends ConsumerState<RecordScreen> {
           const SizedBox(height: 4),
           Text(
             _recording
-                ? 'Wake lock actif : l’écran reste allumé. L’enregistrement continue si l’écran s’éteint (tant que l’app n’est pas tuée).'
+                ? 'Service foreground actif : l’enregistrement continue même écran éteint.'
                 : 'Le micro enregistre directement un nouveau morceau (ou une nouvelle version).',
             style: Theme.of(context).textTheme.bodySmall,
           ),

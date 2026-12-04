@@ -46,11 +46,14 @@ lib/
 
 ## Enregistrement & édition (miroir du web /record et /edit)
 
-- **Enregistrement** : `record` en PCM 16 bits (WAV), *wakelock* actif pendant la
-  prise. L'enregistrement continue si l'écran s'éteint tant que l'app n'est pas
-  tuée ; un vrai service foreground Android (enregistrement 100 % écran coupé)
-  est prévu en phase « polish » (nécessite le dossier `android/` généré par
-  `flutter create .`).
+- **Enregistrement** : `record` en PCM 16 bits (WAV) + **service foreground**
+  `flutter_foreground_task` (notification « Enregistrement en cours ») :
+  l'enregistrement continue **même écran éteint**. *Wakelock* en complément.
+  Sur Android 14+, si le build râle, ajouter dans `android/app/src/main/AndroidManifest.xml`
+  (généré par `flutter create .`) :
+  `<uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />`.
+- **Lecture** : `audio_service` — contrôles média sur l'écran verrouillé et
+  lecture qui continue écran éteint (service foreground mediaPlayback).
 - **Édition** : décodage des deux fichiers via `ffmpeg_kit_flutter_new` en WAV
   44,1 kHz, splice en Dart pur (`core/audio_edit.dart`, mêmes algorithmes et tests
   que le web), résultat uploadé comme sous-version de la source
@@ -63,5 +66,5 @@ lib/
 2. Détail morceau : waveform (peaks pré-calculés), commentaires ancrés + realtime.
 3. Upload fichier existant (file_picker, durée, tempo).
 4. Setlists (ReorderableListView, export).
-5. Polish : cache offline, contrôles média écran verrouillé (audio_service),
-   vrai enregistrement écran éteint (service foreground Android).
+5. Polish : cache offline. ✅ Fait : contrôles média écran verrouillé
+   (audio_service) + vrai enregistrement écran éteint (flutter_foreground_task).

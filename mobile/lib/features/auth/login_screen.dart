@@ -33,8 +33,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         );
         if (mounted) {
           setState(() {
-            _error =
-                'Compte créé. Si la confirmation email est activée, valide ton email puis reviens ici.';
+            _error = 'Compte créé. Si la confirmation email est activée, valide ton email puis reviens ici.';
           });
         }
       } else {
@@ -100,17 +99,21 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 const SizedBox(height: 12),
                 FilledButton(
                   onPressed: _busy ? null : _submit,
-                  child: Text(_busy
-                      ? '…'
-                      : _signUp
-                          ? 'Créer un compte'
-                          : 'Se connecter'),
+                  child: Text(
+                    _busy
+                        ? '…'
+                        : _signUp
+                        ? 'Créer un compte'
+                        : 'Se connecter',
+                  ),
                 ),
                 TextButton(
                   onPressed: () => setState(() => _signUp = !_signUp),
-                  child: Text(_signUp
-                      ? 'Déjà un compte ? Se connecter'
-                      : 'Pas encore de compte ? Créer'),
+                  child: Text(
+                    _signUp
+                        ? 'Déjà un compte ? Se connecter'
+                        : 'Pas encore de compte ? Créer',
+                  ),
                 ),
               ],
             ),
