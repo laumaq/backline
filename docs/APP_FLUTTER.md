@@ -38,11 +38,12 @@ Backend 100 % partagé : même projet Supabase (REST + Storage signé + Realtime
 2. TrackDetail : waveform depuis `tracks.peaks`, zoom multi-résolution, commentaires `#mm:ss` cliquables, realtime, filtres, édition/suppression, résolu, tempo/mesures (axe M12.3), switch de version avec position conservée.
 3. ✅ Enregistrement micro (`RecordScreen`, `record` + wakelock) et édition de sections (`EditScreen` : splice en Dart pur `core/audio_edit.dart` + décodage ffmpeg, upload signé comme sous-version). Reste : upload fichier existant (`file_picker`, durée, tempo manuel + détection, upload signé).
 4. Setlists : `ReorderableListView`, notes, durée totale, export via `share_plus`.
-5. Polish : cache offline, `audio_service`, vrai enregistrement écran éteint (service foreground Android + `FOREGROUND_SERVICE_MICROPHONE`), notifications push (FCM/APNs — rendu possible par Auth).
+5. ✅ Fait : `audio_service` (contrôles média écran verrouillé, lecture écran éteint) + `flutter_foreground_task` (enregistrement micro 100 % écran éteint). Reste : cache offline, notifications push (FCM/APNs — rendu possible par Auth).
 
 ## Notes
 
 - URLs signées : re-signées à chaque lecture (TTL 1 h), repli `getPublicUrl`
   si le bucket est encore public.
 - Distribution interne : APK Android en sideload, iOS via TestFlight.
-- Tests : `flutter test` (miroir des tests node du web sur `core/format.dart`).
+- Tests : `flutter test` (miroir des tests node du web sur `core/format.dart` + `core/audio_edit.dart`).
+- PWA web (côté racine) : `public/manifest.webmanifest` + `public/sw.js` (cache shell + fichiers audio signés), installable hors-ligne.

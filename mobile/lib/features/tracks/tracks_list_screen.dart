@@ -178,7 +178,11 @@ class _PlayRow extends ConsumerWidget {
       data: (audioUrl) => Row(
         children: [
           IconButton.filled(
-            onPressed: () => player.toggle(url: audioUrl, trackId: track.id),
+            onPressed: () => player.toggle(
+              url: audioUrl,
+              trackId: track.id,
+              title: track.title,
+            ),
             icon: Icon(playing ? Icons.pause : Icons.play_arrow),
           ),
           const SizedBox(width: 8),

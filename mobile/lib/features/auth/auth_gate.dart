@@ -15,22 +15,17 @@ class AuthGate extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final auth = ref.watch(authStateProvider);
     return auth.when(
-      loading: () => const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
-      ),
-      error: (e, _) => Scaffold(
-        body: Center(child: Text('Erreur auth : $e')),
-      ),
+      loading: () =>
+          const Scaffold(body: Center(child: CircularProgressIndicator())),
+      error: (e, _) => Scaffold(body: Center(child: Text('Erreur auth : $e'))),
       data: (state) {
         if (state.session == null) return const LoginScreen();
         final member = ref.watch(memberProvider);
         return member.when(
-          loading: () => const Scaffold(
-            body: Center(child: CircularProgressIndicator()),
-          ),
-          error: (e, _) => Scaffold(
-            body: Center(child: Text('Erreur membre : $e')),
-          ),
+          loading: () =>
+              const Scaffold(body: Center(child: CircularProgressIndicator())),
+          error: (e, _) =>
+              Scaffold(body: Center(child: Text('Erreur membre : $e'))),
           data: (m) => m == null
               ? _NotLinkedScreen(userId: supabase.auth.currentUser?.id ?? '')
               : const TracksListScreen(),

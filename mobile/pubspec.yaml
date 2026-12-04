@@ -19,6 +19,10 @@ dependencies:
   wakelock_plus: ^1.2.8
   path_provider: ^2.1.4
   collection: ^1.18.0
+  # Contrôles média écran verrouillé + lecture qui continue écran éteint
+  audio_service: ^0.18.15
+  # Service foreground Android : enregistrement micro 100 % écran éteint
+  flutter_foreground_task: ^8.14.0
   # Décodage des fichiers audio (mp3/webm/m4a/wav) en PCM pour l'écran /edit
   ffmpeg_kit_flutter_new: ^2.0.0
 
