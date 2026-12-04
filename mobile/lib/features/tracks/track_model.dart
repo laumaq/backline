@@ -7,6 +7,9 @@ class Track {
   final String? versionLabel;
   final double? duration;
   final double? tempoBpm;
+  final double offsetSec;
+  final int beatsPerBar;
+  final List<dynamic> structure;
 
   const Track({
     required this.id,
@@ -17,20 +20,28 @@ class Track {
     this.versionLabel,
     this.duration,
     this.tempoBpm,
+    this.offsetSec = 0,
+    this.beatsPerBar = 4,
+    this.structure = const [],
   });
 
   factory Track.fromJson(Map<String, dynamic> j) => Track(
-        id: j['id'] as String,
-        title: j['title'] as String,
-        recordingDate: j['recording_date'] as String,
-        fileUrl: j['file_url'] as String,
-        status: j['status'] as String?,
-        versionLabel: j['version_label'] as String?,
-        duration: (j['duration'] as num?)?.toDouble(),
-        tempoBpm: (j['tempo_bpm'] as num?)?.toDouble(),
-      );
+    id: j['id'] as String,
+    title: j['title'] as String,
+    recordingDate: j['recording_date'] as String,
+    fileUrl: j['file_url'] as String,
+    status: j['status'] as String?,
+    versionLabel: j['version_label'] as String?,
+    duration: (j['duration'] as num?)?.toDouble(),
+    tempoBpm: (j['tempo_bpm'] as num?)?.toDouble(),
+    offsetSec: (j['offset_sec'] as num?)?.toDouble() ?? 0,
+    beatsPerBar: (j['beats_per_bar'] as num?)?.toInt() ?? 4,
+    structure: (j['structure'] as List?) ?? const [],
+  );
 
   DateTime get date => DateTime.parse(recordingDate);
+
+  bool get hasTempo => tempoBpm != null && tempoBpm! > 0;
 }
 
 const statusLabels = {

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:just_audio/just_audio.dart';
 
 import '../../core/format.dart';
@@ -32,6 +33,16 @@ class TracksListScreen extends ConsumerWidget {
       appBar: AppBar(
         title: const Text('Morceaux'),
         actions: [
+          IconButton(
+            tooltip: 'Enregistrer un morceau',
+            onPressed: () => context.push('/record'),
+            icon: const Icon(Icons.mic),
+          ),
+          IconButton(
+            tooltip: 'Remplacer une section…',
+            onPressed: () => context.push('/edit'),
+            icon: const Icon(Icons.content_cut),
+          ),
           IconButton(
             tooltip: 'Se déconnecter',
             onPressed: () => supabase.auth.signOut(),
@@ -80,13 +91,17 @@ class _TrackGroup extends ConsumerWidget {
             Row(
               children: [
                 Expanded(
-                  child: Text(title,
-                      style: Theme.of(context).textTheme.titleMedium),
+                  child: Text(
+                    title,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
                 ),
                 if (latest.status != null)
                   Chip(
-                    label: Text(statusLabel(latest.status),
-                        style: const TextStyle(fontSize: 11)),
+                    label: Text(
+                      statusLabel(latest.status),
+                      style: const TextStyle(fontSize: 11),
+                    ),
                     visualDensity: VisualDensity.compact,
                   ),
                 const SizedBox(width: 8),
@@ -108,8 +123,10 @@ class _TrackGroup extends ConsumerWidget {
             if (versions.length > 1)
               ExpansionTile(
                 tilePadding: EdgeInsets.zero,
-                title: Text('${versions.length - 1} version(s) précédente(s)',
-                    style: Theme.of(context).textTheme.bodySmall),
+                title: Text(
+                  '${versions.length - 1} version(s) précédente(s)',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
                 children: [
                   for (final v in versions.skip(1))
                     Padding(
@@ -147,16 +164,17 @@ class _PlayRow extends ConsumerWidget {
     final playerState = ref.watch(playerStateProvider);
     final player = PlayerService.instance;
     final isCurrent = player.currentTrackId == track.id;
-    final playing =
-        isCurrent && playerState.valueOrNull?.playing == true;
+    final playing = isCurrent && playerState.valueOrNull?.playing == true;
 
     return url.when(
       loading: () => const SizedBox(
         height: 40,
         child: Center(child: CircularProgressIndicator()),
       ),
-      error: (e, _) => Text('URL : $e',
-          style: const TextStyle(color: Colors.red, fontSize: 12)),
+      error: (e, _) => Text(
+        'URL : $e',
+        style: const TextStyle(color: Colors.red, fontSize: 12),
+      ),
       data: (audioUrl) => Row(
         children: [
           IconButton.filled(
@@ -164,8 +182,11 @@ class _PlayRow extends ConsumerWidget {
             icon: Icon(playing ? Icons.pause : Icons.play_arrow),
           ),
           const SizedBox(width: 8),
-          Expanded(
-            child: _ProgressBar(trackId: track.id),
+          Expanded(child: _ProgressBar(trackId: track.id)),
+          IconButton(
+            tooltip: 'Remplacer une section de cette version…',
+            onPressed: () => context.push('/edit?base=${track.id}'),
+            icon: const Icon(Icons.content_cut, size: 20),
           ),
         ],
       ),
@@ -199,8 +220,10 @@ class _ProgressBar extends ConsumerWidget {
               children: [
                 LinearProgressIndicator(value: value),
                 const SizedBox(height: 2),
-                Text('${fmt(p.inMilliseconds / 1000)} / ${fmt(d.inMilliseconds / 1000)}',
-                    style: Theme.of(context).textTheme.bodySmall),
+                Text(
+                  '${fmt(p.inMilliseconds / 1000)} / ${fmt(d.inMilliseconds / 1000)}',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
               ],
             );
           },

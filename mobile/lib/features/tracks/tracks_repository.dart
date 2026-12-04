@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import '../../core/supabase.dart';
 import 'track_model.dart';
 
@@ -5,8 +7,10 @@ class TracksRepository {
   Future<List<Track>> fetchAll() async {
     final rows = await supabase
         .from('tracks')
-        .select('id, title, recording_date, file_url, status, version_label, '
-            'duration, tempo_bpm, offset_sec, beats_per_bar')
+        .select(
+          'id, title, recording_date, file_url, status, version_label, '
+          'duration, tempo_bpm, offset_sec, beats_per_bar, structure',
+        )
         .order('recording_date', ascending: false);
     return (rows as List)
         .map((r) => Track.fromJson(r as Map<String, dynamic>))
@@ -20,6 +24,27 @@ class TracksRepository {
       return await supabase.storage.from('tracks').createSignedUrl(path, 3600);
     } catch (_) {
       return supabase.storage.from('tracks').getPublicUrl(path);
+    }
+  }
+
+  /// Télécharge le fichier brut du bucket (pour le décodage côté édition).
+  Future<List<int>> downloadBytes(String fileUrl) async {
+    final path = trackPath(fileUrl);
+    try {
+      return await supabase.storage.from('tracks').download(path);
+    } catch (_) {
+      final url = supabase.storage.from('tracks').getPublicUrl(path);
+      final client = HttpClient();
+      try {
+        final res = await client.getUrl(Uri.parse(url)).then((r) => r.close());
+        final builder = BytesBuilder();
+        await for (final chunk in res) {
+          builder.add(chunk);
+        }
+        return builder.takeBytes();
+      } finally {
+        client.close();
+      }
     }
   }
 

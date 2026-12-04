@@ -29,19 +29,39 @@ flutter run --dart-define=SUPABASE_URL=https://xxx.supabase.co \
 ```
 lib/
 ├── main.dart                  init Supabase + ProviderScope
-├── app.dart                   thème + go_router
+├── app.dart                   thème + go_router (/ , /record, /edit)
 ├── core/
 │   ├── supabase.dart          client (--dart-define)
-│   ├── format.dart            fmt / fmtDuration / frDate / tsToSec
+│   ├── format.dart            fmt / fmtDuration / frDate / tsToSec / slugify
+│   ├── tempo.dart             mesures <-> secondes (port du web)
+│   ├── audio_edit.dart        splice + crossfade + égalisation RMS + WAV (pur Dart, testé)
+│   ├── track_upload.dart      upload signé bucket "tracks" + insert (miroir du web)
 │   └── player_service.dart    just_audio global (lecture continue entre écrans)
 └── features/
     ├── auth/                  login (email+mdp), AuthGate, memberProvider
-    └── tracks/                liste groupée par titre + lecteur inline
+    ├── tracks/                liste groupée par titre + lecteur inline
+    ├── record/                RecordScreen : micro (record, WAV PCM) + wakelock
+    └── edit/                  EditScreen : remplacer une section (M.x–M.y) par un extrait, crossfade + RMS, WAV
 ```
+
+## Enregistrement & édition (miroir du web /record et /edit)
+
+- **Enregistrement** : `record` en PCM 16 bits (WAV), *wakelock* actif pendant la
+  prise. L'enregistrement continue si l'écran s'éteint tant que l'app n'est pas
+  tuée ; un vrai service foreground Android (enregistrement 100 % écran coupé)
+  est prévu en phase « polish » (nécessite le dossier `android/` généré par
+  `flutter create .`).
+- **Édition** : décodage des deux fichiers via `ffmpeg_kit_flutter_new` en WAV
+  44,1 kHz, splice en Dart pur (`core/audio_edit.dart`, mêmes algorithmes et tests
+  que le web), résultat uploadé comme sous-version de la source
+  (libellé `edit <source> (M.x–M.y)`).
+- Note RLS : si l'insert `tracks` échoue côté app (rôle `authenticated`), activer
+  les policies commentées dans `../supabase/schema.sql`.
 
 ## Phases suivantes (voir ../docs/APP_FLUTTER.md)
 
 2. Détail morceau : waveform (peaks pré-calculés), commentaires ancrés + realtime.
-3. Upload (file_picker, durée, tempo).
+3. Upload fichier existant (file_picker, durée, tempo).
 4. Setlists (ReorderableListView, export).
-5. Polish : cache offline, contrôles média écran verrouillé (audio_service).
+5. Polish : cache offline, contrôles média écran verrouillé (audio_service),
+   vrai enregistrement écran éteint (service foreground Android).
