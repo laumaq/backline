@@ -15,6 +15,12 @@ export default function Nav() {
         <Link href="/setlists" className={link}>
           Setlists
         </Link>
+        <Link href="/tasks" className={link}>
+          Tâches
+        </Link>
+        <Link href="/planning" className={link}>
+          Planning
+        </Link>
         <Link href="/record" className={link}>
           Enregistrer
         </Link>

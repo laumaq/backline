@@ -86,3 +86,70 @@ create unique index if not exists members_user_id_idx on members (user_id);
 -- update storage.buckets set public = false where id = 'tracks';
 -- (commenté : à exécuter manuellement quand tu es prêt)
 -- ---------------------------------------------------------------------------
+
+-- ---------------------------------------------------------------------------
+-- Partie 1 de docs/AUDIT.md : bibliothèque, setlists avancées, tâches,
+-- planning (répètes & concerts). Idempotent.
+-- ---------------------------------------------------------------------------
+
+-- Métadonnées bibliothèque sur les morceaux
+alter table tracks add column if not exists key_signature text; -- ex. "Mi mineur"
+alter table tracks add column if not exists capo integer;         -- ex. 2
+alter table tracks add column if not exists tags text[] not null default '{}';
+
+-- Tonalité/capo propres à la setlist (peuvent différer du morceau)
+alter table setlist_items add column if not exists key_signature text;
+alter table setlist_items add column if not exists capo integer;
+
+-- ---------------------------------------------------------------------------
+-- Tâches du groupe (to-do assigné)
+-- ---------------------------------------------------------------------------
+create table if not exists tasks (
+  id uuid primary key default gen_random_uuid(),
+  title text not null,
+  description text,
+  status text not null default 'todo'
+    check (status in ('todo', 'in_progress', 'done')),
+  assignee_id uuid references members(id) on delete set null,
+  track_id uuid references tracks(id) on delete set null,
+  due_date date,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz
+);
+alter table tasks enable row level security;
+drop policy if exists "tasks anon all" on tasks;
+create policy "tasks anon all" on tasks for all to anon using (true) with check (true);
+drop policy if exists "tasks auth all" on tasks;
+create policy "tasks auth all" on tasks for all to authenticated using (true) with check (true);
+
+-- ---------------------------------------------------------------------------
+-- Planning : répétitions & concerts
+-- ---------------------------------------------------------------------------
+create table if not exists rehearsals (
+  id uuid primary key default gen_random_uuid(),
+  title text,
+  starts_at timestamptz not null,
+  place text,
+  notes text,
+  created_at timestamptz not null default now()
+);
+alter table rehearsals enable row level security;
+drop policy if exists "rehearsals anon all" on rehearsals;
+create policy "rehearsals anon all" on rehearsals for all to anon using (true) with check (true);
+drop policy if exists "rehearsals auth all" on rehearsals;
+create policy "rehearsals auth all" on rehearsals for all to authenticated using (true) with check (true);
+
+create table if not exists events (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  starts_at timestamptz not null,
+  place text,
+  setlist_id uuid references setlists(id) on delete set null,
+  notes text,
+  created_at timestamptz not null default now()
+);
+alter table events enable row level security;
+drop policy if exists "events anon all" on events;
+create policy "events anon all" on events for all to anon using (true) with check (true);
+drop policy if exists "events auth all" on events;
+create policy "events auth all" on events for all to authenticated using (true) with check (true);

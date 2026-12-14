@@ -3,7 +3,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import { fmtDuration, frDate } from "@/lib/format";
@@ -11,6 +11,7 @@ import { Setlist, SetlistItem, Track } from "@/lib/types";
 
 export default function SetlistDetailPage() {
   const { id } = useParams<{ id: string }>();
+  const router = useRouter();
 
   const [setlist, setSetlist] = useState<Setlist | null>(null);
   const [items, setItems] = useState<SetlistItem[]>([]);
@@ -20,6 +21,9 @@ export default function SetlistDetailPage() {
   const [addTrackId, setAddTrackId] = useState("");
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [notesDraft, setNotesDraft] = useState<Record<string, string>>({});
+  const [keyDraft, setKeyDraft] = useState<Record<string, string>>({});
+  const [capoDraft, setCapoDraft] = useState<Record<string, string>>({});
+  const [copied, setCopied] = useState(false);
 
   const load = async () => {
     const { data: sl, error: e1 } = await supabase
@@ -37,7 +41,7 @@ export default function SetlistDetailPage() {
     const { data: its, error: e2 } = await supabase
       .from("setlist_items")
       .select(
-        `id, setlist_id, track_id, position, notes,
+        `id, setlist_id, track_id, position, notes, key_signature, capo,
          track:tracks!setlist_items_track_id_fkey(id, title, recording_date, file_url, status, duration)`
       )
       .eq("setlist_id", id)
@@ -87,7 +91,7 @@ export default function SetlistDetailPage() {
       .from("setlist_items")
       .insert({ setlist_id: id, track_id: addTrackId, position: items.length })
       .select(
-        `id, setlist_id, track_id, position, notes,
+        `id, setlist_id, track_id, position, notes, key_signature, capo,
          track:tracks!setlist_items_track_id_fkey(id, title, recording_date, file_url, status, duration)`
       )
       .single();
@@ -110,6 +114,54 @@ export default function SetlistDetailPage() {
     setItems(items.map((it) => (it.id === itemId ? { ...it, notes } : it)));
   };
 
+  const saveMeta = async (itemId: string) => {
+    const key = (keyDraft[itemId] ?? "").trim() || null;
+    const capoRaw = (capoDraft[itemId] ?? "").trim();
+    const capo = capoRaw ? Number(capoRaw) : null;
+    await supabase
+      .from("setlist_items")
+      .update({ key_signature: key, capo })
+      .eq("id", itemId);
+    setItems(
+      items.map((it) => (it.id === itemId ? { ...it, key_signature: key, capo } : it))
+    );
+  };
+
+  const duplicate = async () => {
+    if (!setlist) return;
+    const { data: sl, error: e1 } = await supabase
+      .from("setlists")
+      .insert({ name: `${setlist.name} (copie)` })
+      .select("id")
+      .single();
+    if (e1 || !sl) {
+      setError(e1?.message ?? "Duplication impossible");
+      return;
+    }
+    const { error: e2 } = await supabase.from("setlist_items").insert(
+      items.map((it, i) => ({
+        setlist_id: sl.id,
+        track_id: it.track_id,
+        position: i,
+        notes: it.notes,
+        key_signature: it.key_signature ?? null,
+        capo: it.capo ?? null,
+      }))
+    );
+    if (e2) setError(e2.message);
+    else router.push(`/setlists/${sl.id}`);
+  };
+
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setError("Presse-papiers indisponible.");
+    }
+  };
+
   const move = async (index: number, dir: -1 | 1) => {
     const target = index + dir;
     if (target < 0 || target >= items.length) return;
@@ -126,8 +178,10 @@ export default function SetlistDetailPage() {
       "",
       ...items.map((it, i) => {
         const d = it.track?.duration ? ` (${fmtDuration(it.track.duration)})` : "";
+        const k = it.key_signature ? ` [${it.key_signature}]` : "";
+        const c = it.capo != null ? ` (capo ${it.capo})` : "";
         const n = it.notes ? ` — ${it.notes}` : "";
-        return `${i + 1}. ${it.track?.title ?? "?"}${d}${n}`;
+        return `${i + 1}. ${it.track?.title ?? "?"}${d}${k}${c}${n}`;
       }),
     ];
     const blob = new Blob([lines.join("\n")], { type: "text/plain;charset=utf-8" });
@@ -174,12 +228,32 @@ export default function SetlistDetailPage() {
         <span className="text-sm text-zinc-500">
           {items.length} morceau{items.length > 1 ? "x" : ""} · {fmtDuration(totalDuration)}
         </span>
-        <button
-          onClick={exportText}
-          className="ml-auto rounded border px-3 py-1.5 text-sm dark:border-zinc-700"
-        >
-          Exporter (.txt)
-        </button>
+        <div className="ml-auto flex gap-2 no-print">
+          <button
+            onClick={copyLink}
+            className="rounded border px-3 py-1.5 text-sm dark:border-zinc-700"
+          >
+            {copied ? "Lien copié ✓" : "Copier le lien"}
+          </button>
+          <button
+            onClick={duplicate}
+            className="rounded border px-3 py-1.5 text-sm dark:border-zinc-700"
+          >
+            Dupliquer
+          </button>
+          <button
+            onClick={() => window.print()}
+            className="rounded border px-3 py-1.5 text-sm dark:border-zinc-700"
+          >
+            Imprimer
+          </button>
+          <button
+            onClick={exportText}
+            className="rounded border px-3 py-1.5 text-sm dark:border-zinc-700"
+          >
+            Exporter (.txt)
+          </button>
+        </div>
       </div>
 
       {/* Ajout d'un morceau */}
@@ -235,13 +309,42 @@ export default function SetlistDetailPage() {
               </div>
               <input
                 value={notesDraft[it.id] ?? it.notes ?? ""}
-                placeholder="Note de transition (tonalité, capo, intro…)"
+                placeholder="Note de transition (intro, transition…)"
                 onChange={(e) =>
                   setNotesDraft({ ...notesDraft, [it.id]: e.target.value })
                 }
                 onBlur={() => saveNotes(it.id)}
                 className="w-full rounded border px-2 py-1 text-xs dark:bg-zinc-900 dark:border-zinc-700"
               />
+              <div className="flex gap-2 no-print">
+                <input
+                  value={keyDraft[it.id] ?? it.key_signature ?? ""}
+                  placeholder="Tonalité (ex. Mi m)"
+                  onChange={(e) =>
+                    setKeyDraft({ ...keyDraft, [it.id]: e.target.value })
+                  }
+                  onBlur={() => saveMeta(it.id)}
+                  className="w-32 rounded border px-2 py-1 text-xs dark:bg-zinc-900 dark:border-zinc-700"
+                />
+                <input
+                  type="number"
+                  min="0"
+                  max="12"
+                  value={capoDraft[it.id] ?? (it.capo != null ? String(it.capo) : "")}
+                  placeholder="Capo"
+                  onChange={(e) =>
+                    setCapoDraft({ ...capoDraft, [it.id]: e.target.value })
+                  }
+                  onBlur={() => saveMeta(it.id)}
+                  className="w-20 rounded border px-2 py-1 text-xs dark:bg-zinc-900 dark:border-zinc-700"
+                />
+                {(it.key_signature || it.capo != null) && (
+                  <span className="self-center text-xs text-zinc-500">
+                    {it.key_signature ?? ""}
+                    {it.capo != null ? ` · capo ${it.capo}` : ""}
+                  </span>
+                )}
+              </div>
             </div>
             <div className="flex flex-col gap-1">
               <button
