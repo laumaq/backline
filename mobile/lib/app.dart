@@ -3,7 +3,9 @@ import 'package:go_router/go_router.dart';
 
 import 'features/auth/auth_gate.dart';
 import 'features/edit/edit_screen.dart';
+import 'features/planning/planning_screen.dart';
 import 'features/record/record_screen.dart';
+import 'features/tasks/tasks_screen.dart';
 import 'features/setlists/setlist_detail_screen.dart';
 import 'features/setlists/setlists_screen.dart';
 import 'features/tracks/track_detail_screen.dart';
@@ -39,6 +41,14 @@ class App extends StatelessWidget {
           path: '/setlists/:id',
           builder: (context, state) =>
               SetlistDetailScreen(setlistId: state.pathParameters['id']!),
+        ),
+        GoRoute(
+          path: '/tasks',
+          builder: (context, state) => const TasksScreen(),
+        ),
+        GoRoute(
+          path: '/planning',
+          builder: (context, state) => const PlanningScreen(),
         ),
         GoRoute(
           path: '/edit',

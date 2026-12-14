@@ -17,6 +17,14 @@ final authStateProvider = StreamProvider<AuthState>(
 );
 
 /// Membre lié au compte Auth courant (via members.user_id), ou null.
+/// Tous les membres (pour assigner une tâche, etc.).
+final membersListProvider = FutureProvider<List<Member>>((ref) async {
+  final rows = await supabase.from('members').select('id, name').order('name');
+  return (rows as List)
+      .map((r) => Member.fromJson(r as Map<String, dynamic>))
+      .toList();
+});
+
 final memberProvider = FutureProvider<Member?>((ref) async {
   final user = supabase.auth.currentUser;
   if (user == null) return null;
