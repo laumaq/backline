@@ -96,9 +96,12 @@ class _TrackGroup extends ConsumerWidget {
             Row(
               children: [
                 Expanded(
-                  child: Text(
-                    title,
-                    style: Theme.of(context).textTheme.titleMedium,
+                  child: InkWell(
+                    onTap: () => context.push('/tracks/${latest.id}'),
+                    child: Text(
+                      title,
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
                   ),
                 ),
                 if (latest.status != null)
