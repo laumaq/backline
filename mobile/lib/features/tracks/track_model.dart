@@ -10,6 +10,9 @@ class Track {
   final double offsetSec;
   final int beatsPerBar;
   final List<dynamic> structure;
+  final String? keySignature;
+  final int? capo;
+  final List<String> tags;
 
   const Track({
     required this.id,
@@ -23,6 +26,9 @@ class Track {
     this.offsetSec = 0,
     this.beatsPerBar = 4,
     this.structure = const [],
+    this.keySignature,
+    this.capo,
+    this.tags = const [],
   });
 
   factory Track.fromJson(Map<String, dynamic> j) => Track(
@@ -37,6 +43,9 @@ class Track {
     offsetSec: (j['offset_sec'] as num?)?.toDouble() ?? 0,
     beatsPerBar: (j['beats_per_bar'] as num?)?.toInt() ?? 4,
     structure: (j['structure'] as List?) ?? const [],
+    keySignature: j['key_signature'] as String?,
+    capo: (j['capo'] as num?)?.toInt(),
+    tags: ((j['tags'] as List?) ?? const []).map((e) => e.toString()).toList(),
   );
 
   DateTime get date => DateTime.parse(recordingDate);

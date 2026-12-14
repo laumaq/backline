@@ -23,11 +23,20 @@ final signedUrlProvider = FutureProvider.family<String, String>(
 
 /// Home de l'app : morceaux groupés par titre, dernière version en avant,
 /// lecteur inline (un seul morceau joue à la fois).
-class TracksListScreen extends ConsumerWidget {
+class TracksListScreen extends ConsumerStatefulWidget {
   const TracksListScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<TracksListScreen> createState() => _TracksListScreenState();
+}
+
+class _TracksListScreenState extends ConsumerState<TracksListScreen> {
+  String _query = '';
+  String _statusFilter = 'all';
+
+  @override
+  Widget build(BuildContext context) {
+    final ref = this.ref;
     final tracks = ref.watch(tracksProvider);
     return Scaffold(
       appBar: AppBar(
@@ -93,15 +102,72 @@ class TracksListScreen extends ConsumerWidget {
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text('Erreur : $e')),
         data: (list) {
-          if (list.isEmpty) {
-            return const Center(child: Text('Aucun morceau pour l\'instant.'));
+          final q = _query.trim().toLowerCase();
+          final filtered = list.where((t) {
+            if (_statusFilter != 'all' &&
+                (t.status ?? 'draft') != _statusFilter) {
+              return false;
+            }
+            if (q.isEmpty) return true;
+            return t.title.toLowerCase().contains(q) ||
+                (t.keySignature ?? '').toLowerCase().contains(q) ||
+                (t.tags ?? []).any((tag) => tag.toLowerCase().contains(q));
+          }).toList();
+          if (filtered.isEmpty) {
+            return const Center(child: Text('Aucun morceau.'));
           }
-          final groups = TracksRepository.groupByTitle(list);
+          final groups = TracksRepository.groupByTitle(filtered);
           return ListView.builder(
             padding: const EdgeInsets.all(16),
-            itemCount: groups.length,
+            itemCount: groups.length + 1,
             itemBuilder: (context, i) {
-              final entry = groups[i];
+              if (i == 0) {
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          decoration: const InputDecoration(
+                            hintText: 'Rechercher (titre, tag, tonalité)…',
+                            prefixIcon: Icon(Icons.search),
+                            isDense: true,
+                            border: OutlineInputBorder(),
+                          ),
+                          onChanged: (v) => setState(() => _query = v),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      DropdownButton<String>(
+                        value: _statusFilter,
+                        underline: const SizedBox.shrink(),
+                        items: const [
+                          DropdownMenuItem(value: 'all', child: Text('Tous')),
+                          DropdownMenuItem(
+                            value: 'draft',
+                            child: Text('Brouillon'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'in_progress',
+                            child: Text('En travail'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'validated',
+                            child: Text('Validé'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'set_ready',
+                            child: Text('Prêt set'),
+                          ),
+                        ],
+                        onChanged: (v) =>
+                            setState(() => _statusFilter = v ?? 'all'),
+                      ),
+                    ],
+                  ),
+                );
+              }
+              final entry = groups[i - 1];
               final versions = entry.value;
               return _TrackGroup(title: entry.key, versions: versions);
             },
@@ -239,47 +305,120 @@ class _PlayRow extends ConsumerWidget {
             onPressed: () => _renameDialog(context, ref, track),
             icon: const Icon(Icons.edit, size: 20),
           ),
+          IconButton(
+            tooltip: 'Supprimer cette version',
+            onPressed: () => _deleteDialog(context, ref, track),
+            icon: const Icon(Icons.delete_outline, size: 20, color: Colors.red),
+          ),
         ],
       ),
     );
   }
 }
 
-/// Dialogue de renommage d'une version (met à jour tracks.title).
+/// Dialogue de renommage (met \u00e0 jour tracks.title, option \u00ab toutes les
+/// versions du m\u00eame titre \u00bb comme sur le web).
 Future<void> _renameDialog(
   BuildContext context,
   WidgetRef ref,
   Track track,
 ) async {
   final controller = TextEditingController(text: track.title);
-  final newTitle = await showDialog<String>(
+  var allVersions = true;
+  final result = await showDialog<(String, bool)>(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setState) => AlertDialog(
+        title: const Text('Renommer'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: controller,
+              autofocus: true,
+              decoration: const InputDecoration(
+                labelText: 'Nouveau titre',
+                border: OutlineInputBorder(),
+              ),
+              onSubmitted: (v) =>
+                  Navigator.of(ctx).pop((v.trim(), allVersions)),
+            ),
+            CheckboxListTile(
+              value: allVersions,
+              onChanged: (v) => setState(() => allVersions = v ?? true),
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              title: Text(
+                'Toutes les versions de \u00ab ${track.title} \u00bb',
+                style: const TextStyle(fontSize: 12),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(null),
+            child: const Text('Annuler'),
+          ),
+          FilledButton(
+            onPressed: () =>
+                Navigator.of(ctx).pop((controller.text.trim(), allVersions)),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    ),
+  );
+  controller.dispose();
+  if (result == null) return;
+  final (newTitle, applyToAll) = result;
+  if (newTitle.isEmpty || newTitle == track.title) return;
+  if (applyToAll) {
+    await supabase
+        .from('tracks')
+        .update({'title': newTitle})
+        .eq('title', track.title);
+  } else {
+    await supabase
+        .from('tracks')
+        .update({'title': newTitle})
+        .eq('id', track.id);
+  }
+  ref.invalidate(tracksProvider);
+}
+
+/// Dialogue de suppression d'une version (avec ses commentaires).
+Future<void> _deleteDialog(
+  BuildContext context,
+  WidgetRef ref,
+  Track track,
+) async {
+  final ok = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
-      title: const Text('Renommer'),
-      content: TextField(
-        controller: controller,
-        autofocus: true,
-        decoration: const InputDecoration(
-          labelText: 'Nouveau titre',
-          border: OutlineInputBorder(),
-        ),
-        onSubmitted: (v) => Navigator.of(ctx).pop(v.trim()),
+      title: const Text('Supprimer la version ?'),
+      content: Text(
+        '\u00ab ${track.title} \u00bb (${frDate(track.recordingDate)}'
+        '${track.versionLabel != null ? ' \u00b7 ${track.versionLabel}' : ''}) '
+        'et ses commentaires seront supprim\u00e9s d\u00e9finitivement.',
       ),
       actions: [
         TextButton(
-          onPressed: () => Navigator.of(ctx).pop(null),
+          onPressed: () => Navigator.of(ctx).pop(false),
           child: const Text('Annuler'),
         ),
         FilledButton(
-          onPressed: () => Navigator.of(ctx).pop(controller.text.trim()),
-          child: const Text('OK'),
+          style: FilledButton.styleFrom(backgroundColor: Colors.red),
+          onPressed: () => Navigator.of(ctx).pop(true),
+          child: const Text('Supprimer'),
         ),
       ],
     ),
   );
-  controller.dispose();
-  if (newTitle == null || newTitle.isEmpty || newTitle == track.title) return;
-  await supabase.from('tracks').update({'title': newTitle}).eq('id', track.id);
+  if (ok != true) return;
+  await supabase.from('comments').delete().eq('track_id', track.id);
+  await supabase.from('tracks').delete().eq('id', track.id);
   ref.invalidate(tracksProvider);
 }
 
