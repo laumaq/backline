@@ -41,6 +41,7 @@ lib/
 └── features/
     ├── auth/                  login (email+mdp), AuthGate, memberProvider
     ├── tracks/                liste + TrackDetailScreen (waveform, versions, commentaires)
+    └── tracks/                liste + TrackDetailScreen (waveform, versions, commentaires)
     ├── record/                RecordScreen : micro (record, WAV PCM) + wakelock
     ├── upload/                UploadScreen : fichier audio existant (file_picker)
     └── edit/                  EditScreen : remplacer une section (M.x–M.y), crossfade + RMS, WAV

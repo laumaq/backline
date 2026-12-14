@@ -44,6 +44,11 @@ class TracksListScreen extends ConsumerWidget {
             icon: const Icon(Icons.audio_file),
           ),
           IconButton(
+            tooltip: 'Setlists',
+            onPressed: () => context.push('/setlists'),
+            icon: const Icon(Icons.playlist_play),
+          ),
+          IconButton(
             tooltip: 'Remplacer une section…',
             onPressed: () => context.push('/edit'),
             icon: const Icon(Icons.content_cut),

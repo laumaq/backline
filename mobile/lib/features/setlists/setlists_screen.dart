@@ -1,0 +1,91 @@
+// Écran /setlists : liste des setlists + création (miroir web).
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../core/format.dart';
+import 'setlists_repository.dart';
+
+final setlistsProvider = FutureProvider<List<Setlist>>(
+  (ref) => SetlistsRepository().fetchAll(),
+);
+
+class SetlistsScreen extends ConsumerStatefulWidget {
+  const SetlistsScreen({super.key});
+
+  @override
+  ConsumerState<SetlistsScreen> createState() => _SetlistsScreenState();
+}
+
+class _SetlistsScreenState extends ConsumerState<SetlistsScreen> {
+  final _name = TextEditingController();
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  Future<void> _create() async {
+    if (!_name.text.trim().isEmpty && !_busy) {
+      setState(() => _busy = true);
+      final id = await SetlistsRepository().create(_name.text.trim());
+      if (!mounted) return;
+      setState(() => _busy = false);
+      _name.clear();
+      ref.invalidate(setlistsProvider);
+      context.push('/setlists/$id');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final setlists = ref.watch(setlistsProvider);
+    return Scaffold(
+      appBar: AppBar(title: const Text('Setlists')),
+      body: setlists.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (e, _) => Center(child: Text('Erreur : $e')),
+        data: (list) => ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _name,
+                    decoration: const InputDecoration(
+                      labelText: 'Nom de la setlist',
+                      border: OutlineInputBorder(),
+                    ),
+                    onSubmitted: (_) => _create(),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                FilledButton(
+                  onPressed: _busy ? null : _create,
+                  child: const Text('Créer'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            if (list.isEmpty) const Text('Aucune setlist pour l’instant.'),
+            for (final s in list)
+              Card(
+                child: ListTile(
+                  title: Text(s.name),
+                  subtitle: Text(
+                    'créée le ${frDate(s.createdAt.substring(0, 10))}',
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => context.push('/setlists/${s.id}'),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
