@@ -1,10 +1,14 @@
 // Écran /setlists/:id : détail d'une setlist — morceaux réordonnables
 // (ReorderableListView), ajout, notes, tonalité/capo, durée totale.
 
+import 'dart:io';
+
 import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../core/format.dart';
 import '../tracks/tracks_list_screen.dart';
@@ -25,7 +29,19 @@ class SetlistDetailScreen extends ConsumerStatefulWidget {
 
 class _SetlistDetailScreenState extends ConsumerState<SetlistDetailScreen> {
   final _notesDraft = <String, TextEditingController>{};
+  final _keyDraft = <String, TextEditingController>{};
+  final _capoDraft = <String, TextEditingController>{};
   String? _addTrackId;
+
+  TextEditingController _keyOf(SetlistItem it) => _keyDraft.putIfAbsent(
+    it.id,
+    () => TextEditingController(text: it.keySignature ?? ''),
+  );
+
+  TextEditingController _capoOf(SetlistItem it) => _capoDraft.putIfAbsent(
+    it.id,
+    () => TextEditingController(text: it.capo != null ? '${it.capo}' : ''),
+  );
 
   TextEditingController _notesOf(SetlistItem it) => _notesDraft.putIfAbsent(
     it.id,
@@ -34,7 +50,11 @@ class _SetlistDetailScreenState extends ConsumerState<SetlistDetailScreen> {
 
   @override
   void dispose() {
-    for (final c in _notesDraft.values) {
+    for (final c in [
+      ..._notesDraft.values,
+      ..._keyDraft.values,
+      ..._capoDraft.values,
+    ]) {
       c.dispose();
     }
     super.dispose();
@@ -95,6 +115,32 @@ class _SetlistDetailScreenState extends ConsumerState<SetlistDetailScreen> {
     ref.invalidate(setlistItemsProvider(widget.setlistId));
   }
 
+  Future<void> _exportTxt(Setlist? setlist, List<SetlistItem> list) async {
+    if (setlist == null) return;
+    final total = list.fold<double>(
+      0,
+      (acc, it) => acc + (it.track?.duration ?? 0),
+    );
+    final lines = <String>[
+      'Setlist : ${setlist.name}',
+      'Durée totale : ${fmtDuration(total)}',
+      '',
+      for (var i = 0; i < list.length; i++)
+        '${i + 1}. ${list[i].track?.title ?? '?'}${list[i].track?.duration != null ? ' (${fmtDuration(list[i].track!.duration!)})' : ''}'
+            '${list[i].keySignature != null ? ' [${list[i].keySignature}]' : ''}'
+            '${list[i].capo != null ? ' (capo ${list[i].capo})' : ''}'
+            '${list[i].notes != null ? ' — ${list[i].notes}' : ''}',
+    ];
+    final dir = await getTemporaryDirectory();
+    final file = File(
+      '${dir.path}/${setlist.name.replaceAll(RegExp(r'[^\\w-]+'), '-')}.txt',
+    );
+    await file.writeAsString(lines.join('\n'));
+    await Share.shareXFiles([
+      XFile(file.path),
+    ], text: 'Setlist ${setlist.name}');
+  }
+
   @override
   Widget build(BuildContext context) {
     final items = ref.watch(setlistItemsProvider(widget.setlistId));
@@ -105,7 +151,17 @@ class _SetlistDetailScreenState extends ConsumerState<SetlistDetailScreen> {
         .firstOrNull;
 
     return Scaffold(
-      appBar: AppBar(title: Text(setlist?.name ?? 'Setlist')),
+      appBar: AppBar(
+        title: Text(setlist?.name ?? 'Setlist'),
+        actions: [
+          IconButton(
+            tooltip: 'Exporter / partager (.txt)',
+            onPressed: () =>
+                items.whenOrNull(data: (list) => _exportTxt(setlist, list)),
+            icon: const Icon(Icons.ios_share),
+          ),
+        ],
+      ),
       body: items.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text('Erreur : $e')),
@@ -202,15 +258,60 @@ class _SetlistDetailScreenState extends ConsumerState<SetlistDetailScreen> {
                                             v.trim().isEmpty ? null : v.trim(),
                                           ),
                                     ),
-                                    if (it.keySignature != null ||
-                                        it.capo != null)
-                                      Text(
-                                        '${it.keySignature ?? ''}${it.capo != null ? ' · capo ${it.capo}' : ''}',
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .bodySmall
-                                            ?.copyWith(color: Colors.indigo),
-                                      ),
+                                    Row(
+                                      children: [
+                                        SizedBox(
+                                          width: 110,
+                                          child: TextField(
+                                            controller: _keyOf(it),
+                                            decoration: const InputDecoration(
+                                              hintText: 'Tonalité',
+                                              isDense: true,
+                                              border: InputBorder.none,
+                                            ),
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .bodySmall
+                                                ?.copyWith(
+                                                  color: Colors.indigo,
+                                                ),
+                                            onSubmitted: (v) =>
+                                                SetlistsRepository().updateMeta(
+                                                  it.id,
+                                                  keySignature: v.trim().isEmpty
+                                                      ? null
+                                                      : v.trim(),
+                                                ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        SizedBox(
+                                          width: 70,
+                                          child: TextField(
+                                            controller: _capoOf(it),
+                                            keyboardType: TextInputType.number,
+                                            decoration: const InputDecoration(
+                                              hintText: 'Capo',
+                                              isDense: true,
+                                              border: InputBorder.none,
+                                            ),
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .bodySmall
+                                                ?.copyWith(
+                                                  color: Colors.indigo,
+                                                ),
+                                            onSubmitted: (v) =>
+                                                SetlistsRepository().updateMeta(
+                                                  it.id,
+                                                  capo: v.trim().isEmpty
+                                                      ? null
+                                                      : int.tryParse(v.trim()),
+                                                ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                                   ],
                                 ),
                                 trailing: const Icon(Icons.drag_handle),

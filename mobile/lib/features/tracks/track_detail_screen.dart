@@ -17,14 +17,20 @@ import '../../core/audio_edit.dart';
 import '../../core/format.dart';
 import '../../core/peaks.dart';
 import '../../core/player_service.dart';
+import '../../core/supabase.dart';
 import '../auth/auth_providers.dart';
 import 'comments_repository.dart';
 import 'track_model.dart';
 import 'tracks_list_screen.dart';
 import 'tracks_repository.dart';
 
+/// Cache mémoire des pyramides de peaks (évite de redécoder à chaque visite).
+final Map<String, List<Float32List>> _peaksCache = {};
+
 /// Peaks calculés depuis le fichier (8 kHz mono via ffmpeg) puis pyramide.
 Future<List<Float32List>> loadPeakPyramid(String fileUrl) async {
+  final cached = _peaksCache[fileUrl];
+  if (cached != null) return cached;
   final bytes = await TracksRepository().downloadBytes(fileUrl);
   final dir = await getTemporaryDirectory();
   final inPath =
@@ -41,7 +47,9 @@ Future<List<Float32List>> loadPeakPyramid(String fileUrl) async {
   }
   final wav = decodeWav(await File(outPath).readAsBytes());
   final mono = wav.channels.isEmpty ? Float32List(0) : wav.channels[0];
-  return buildPeakPyramid(mono);
+  final pyramid = buildPeakPyramid(mono);
+  _peaksCache[fileUrl] = pyramid;
+  return pyramid;
 }
 
 class TrackDetailScreen extends ConsumerStatefulWidget {
@@ -57,6 +65,9 @@ class _TrackDetailScreenState extends ConsumerState<TrackDetailScreen> {
   String? _peaksError;
   final _commentController = TextEditingController();
   String _commentTime = '00:00';
+  String? _commentTypeId;
+  String? _replyToId;
+  bool _unresolvedOnly = false;
 
   @override
   void initState() {
@@ -100,8 +111,46 @@ class _TrackDetailScreenState extends ConsumerState<TrackDetailScreen> {
       authorId: authorId,
       content: content,
       timestamp: _commentTime,
+      typeId: _commentTypeId,
+      parentId: _replyToId,
     );
     _commentController.clear();
+    setState(() {
+      _replyToId = null;
+      _commentTypeId = null;
+    });
+  }
+
+  Future<void> _editComment(TrackComment c) async {
+    final controller = TextEditingController(text: c.content);
+    final newContent = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Modifier le commentaire'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLines: 4,
+          decoration: const InputDecoration(border: OutlineInputBorder()),
+          onSubmitted: (v) => Navigator.of(ctx).pop(v.trim()),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(null),
+            child: const Text('Annuler'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(controller.text.trim()),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (newContent == null || newContent.isEmpty || newContent == c.content) {
+      return;
+    }
+    await CommentsRepository().update(c.id, newContent);
   }
 
   @override
@@ -283,9 +332,19 @@ class _TrackDetailScreenState extends ConsumerState<TrackDetailScreen> {
               const SizedBox(height: 16),
 
               // Commentaires
-              Text(
-                'Commentaires',
-                style: Theme.of(context).textTheme.titleMedium,
+              Row(
+                children: [
+                  Text(
+                    'Commentaires',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const Spacer(),
+                  FilterChip(
+                    label: const Text('Non r\u00e9solus'),
+                    selected: _unresolvedOnly,
+                    onSelected: (v) => setState(() => _unresolvedOnly = v),
+                  ),
+                ],
               ),
               const SizedBox(height: 8),
               member.when(
@@ -293,29 +352,81 @@ class _TrackDetailScreenState extends ConsumerState<TrackDetailScreen> {
                 error: (_, __) => const SizedBox.shrink(),
                 data: (m) => m == null
                     ? const SizedBox.shrink()
-                    : Row(
+                    : Column(
                         children: [
-                          Expanded(
-                            child: TextField(
-                              controller: _commentController,
-                              decoration: InputDecoration(
-                                labelText: 'Nouveau commentaire',
-                                suffixText: 'à $_commentTime',
-                                border: const OutlineInputBorder(),
-                              ),
-                              onTap: () {
-                                final p = player.currentTrackId == track.id
-                                    ? player.position
-                                    : Duration.zero;
-                                _commentTime = fmt(p.inMilliseconds / 1000);
-                              },
-                              onSubmitted: (_) => _addComment(track, m.id),
+                          if (_replyToId != null)
+                            Row(
+                              children: [
+                                const Icon(Icons.reply, size: 16),
+                                const SizedBox(width: 4),
+                                const Text(
+                                  'R\u00e9ponse \u00e0 un commentaire',
+                                ),
+                                const Spacer(),
+                                IconButton(
+                                  visualDensity: VisualDensity.compact,
+                                  onPressed: () =>
+                                      setState(() => _replyToId = null),
+                                  icon: const Icon(Icons.close, size: 16),
+                                ),
+                              ],
                             ),
-                          ),
-                          const SizedBox(width: 8),
-                          IconButton.filled(
-                            onPressed: () => _addComment(track, m.id),
-                            icon: const Icon(Icons.send),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: TextField(
+                                  controller: _commentController,
+                                  decoration: InputDecoration(
+                                    labelText: _replyToId != null
+                                        ? 'Ta r\u00e9ponse'
+                                        : 'Nouveau commentaire',
+                                    suffixText: '\u00e0 $_commentTime',
+                                    border: const OutlineInputBorder(),
+                                  ),
+                                  onTap: () {
+                                    final p = player.currentTrackId == track.id
+                                        ? player.position
+                                        : Duration.zero;
+                                    _commentTime = fmt(p.inMilliseconds / 1000);
+                                  },
+                                  onSubmitted: (_) => _addComment(track, m.id),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              FutureBuilder<List<Map<String, dynamic>>>(
+                                future: supabase
+                                    .from('comment_types')
+                                    .select('id, name'),
+                                builder: (context, snap) {
+                                  final types = snap.data ?? [];
+                                  return DropdownButton<String>(
+                                    value: _commentTypeId,
+                                    hint: const Text('Type'),
+                                    underline: const SizedBox.shrink(),
+                                    items: [
+                                      const DropdownMenuItem(
+                                        value: null,
+                                        child: Text('Aucun'),
+                                      ),
+                                      for (final t in types)
+                                        DropdownMenuItem(
+                                          value: t['id'] as String,
+                                          child: Text(
+                                            (t['name'] ?? '') as String,
+                                          ),
+                                        ),
+                                    ],
+                                    onChanged: (v) =>
+                                        setState(() => _commentTypeId = v),
+                                  );
+                                },
+                              ),
+                              const SizedBox(width: 8),
+                              IconButton.filled(
+                                onPressed: () => _addComment(track, m.id),
+                                icon: const Icon(Icons.send),
+                              ),
+                            ],
                           ),
                         ],
                       ),
@@ -324,16 +435,23 @@ class _TrackDetailScreenState extends ConsumerState<TrackDetailScreen> {
               StreamBuilder<List<TrackComment>>(
                 stream: CommentsRepository().watch(track.id),
                 builder: (context, snap) {
-                  final comments = snap.data ?? [];
-                  if (comments.isEmpty) {
+                  final all = snap.data ?? [];
+                  final roots = all
+                      .where((c) => c.parentId == null)
+                      .where((c) => !_unresolvedOnly || !c.resolved)
+                      .toList();
+                  List<TrackComment> repliesOf(String id) =>
+                      all.where((c) => c.parentId == id).toList();
+                  if (roots.isEmpty) {
                     return Text(
                       'Aucun commentaire.',
                       style: Theme.of(context).textTheme.bodySmall,
                     );
                   }
+                  final myId = member.valueOrNull?.id;
                   return Column(
                     children: [
-                      for (final c in comments.where((c) => c.parentId == null))
+                      for (final c in roots) ...[
                         ListTile(
                           dense: true,
                           contentPadding: EdgeInsets.zero,
@@ -362,11 +480,74 @@ class _TrackDetailScreenState extends ConsumerState<TrackDetailScreen> {
                           title: Text(c.content),
                           subtitle: Text(
                             '${c.authorName ?? '?'}'
-                            '${c.typeName != null ? ' · ${c.typeName}' : ''}'
-                            '${c.resolved ? ' · résolu' : ''}',
+                            '${c.typeName != null ? ' \u00b7 ${c.typeName}' : ''}'
+                            '${c.resolved ? ' \u00b7 r\u00e9solu' : ''}',
                             style: Theme.of(context).textTheme.bodySmall,
                           ),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                tooltip: c.resolved
+                                    ? 'Marquer non r\u00e9solu'
+                                    : 'Marquer r\u00e9solu',
+                                icon: Icon(
+                                  c.resolved
+                                      ? Icons.check_circle
+                                      : Icons.check_circle_outline,
+                                  size: 20,
+                                  color: c.resolved ? Colors.green : null,
+                                ),
+                                onPressed: () => CommentsRepository()
+                                    .setResolved(c.id, !c.resolved),
+                              ),
+                              IconButton(
+                                tooltip: 'R\u00e9pondre',
+                                icon: const Icon(Icons.reply, size: 20),
+                                onPressed: () =>
+                                    setState(() => _replyToId = c.id),
+                              ),
+                              if (c.authorId == myId) ...[
+                                IconButton(
+                                  tooltip: 'Modifier',
+                                  icon: const Icon(Icons.edit, size: 20),
+                                  onPressed: () => _editComment(c),
+                                ),
+                                IconButton(
+                                  tooltip: 'Supprimer',
+                                  icon: const Icon(
+                                    Icons.delete_outline,
+                                    size: 20,
+                                    color: Colors.red,
+                                  ),
+                                  onPressed: () =>
+                                      CommentsRepository().remove(c.id),
+                                ),
+                              ],
+                            ],
+                          ),
                         ),
+                        for (final r in repliesOf(c.id))
+                          Padding(
+                            padding: const EdgeInsets.only(left: 32),
+                            child: ListTile(
+                              dense: true,
+                              contentPadding: EdgeInsets.zero,
+                              leading: const Icon(
+                                Icons.subdirectory_arrow_right,
+                                size: 16,
+                              ),
+                              title: Text(
+                                r.content,
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                              subtitle: Text(
+                                r.authorName ?? '?',
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                            ),
+                          ),
+                      ],
                     ],
                   );
                 },

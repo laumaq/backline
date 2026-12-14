@@ -9,7 +9,8 @@ class TracksRepository {
         .from('tracks')
         .select(
           'id, title, recording_date, file_url, status, version_label, '
-          'duration, tempo_bpm, offset_sec, beats_per_bar, structure',
+          'duration, tempo_bpm, offset_sec, beats_per_bar, structure, '
+          'key_signature, capo, tags',
         )
         .order('recording_date', ascending: false);
     return (rows as List)

@@ -15,6 +15,7 @@ class TrackComment {
   final bool resolved;
   final String createdAt;
   final String? parentId;
+  final String? authorId;
   final String? authorName;
   final String? typeName;
 
@@ -25,6 +26,7 @@ class TrackComment {
     this.resolved = false,
     required this.createdAt,
     this.parentId,
+    this.authorId,
     this.authorName,
     this.typeName,
   });
@@ -41,6 +43,7 @@ class TrackComment {
       resolved: j['resolved'] as bool? ?? false,
       createdAt: j['created_at'] as String,
       parentId: j['parent_comment_id'] as String?,
+      authorId: j['author_id'] as String?,
       authorName: (j['author'] as Map?)?['name'] as String?,
       typeName: firstType?['name'] as String?,
     );
@@ -49,7 +52,7 @@ class TrackComment {
 
 class CommentsRepository {
   static const _select = '''id, content, timestamp, resolved, created_at,
-      parent_comment_id,
+      parent_comment_id, author_id,
       author:members!comments_author_id_fkey(name),
       types:comment_types_junction(type:comment_types(name))''';
 
@@ -70,12 +73,14 @@ class CommentsRepository {
     required String content,
     String? timestamp,
     String? typeId,
+    String? parentId,
   }) async {
     await supabase.from('comments').insert({
       'track_id': trackId,
       'author_id': authorId,
       'content': content,
       'timestamp': timestamp,
+      'parent_comment_id': parentId,
     });
     if (typeId != null) {
       final row = await supabase
@@ -92,6 +97,20 @@ class CommentsRepository {
       });
     }
   }
+
+  Future<void> update(String id, String content) => supabase
+      .from('comments')
+      .update({
+        'content': content,
+        'updated_at': DateTime.now().toIso8601String(),
+      })
+      .eq('id', id);
+
+  Future<void> remove(String id) =>
+      supabase.from('comments').delete().eq('id', id);
+
+  Future<void> setResolved(String id, bool resolved) =>
+      supabase.from('comments').update({'resolved': resolved}).eq('id', id);
 
   /// Flux des commentaires, rafraîchi en temps réel (postgres_changes).
   Stream<List<TrackComment>> watch(String trackId) {
