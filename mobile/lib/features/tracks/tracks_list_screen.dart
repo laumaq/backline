@@ -43,10 +43,39 @@ class TracksListScreen extends ConsumerWidget {
             onPressed: () => context.push('/upload'),
             icon: const Icon(Icons.audio_file),
           ),
-          IconButton(
-            tooltip: 'Setlists',
-            onPressed: () => context.push('/setlists'),
-            icon: const Icon(Icons.playlist_play),
+          PopupMenuButton<String>(
+            tooltip: 'Plus',
+            onSelected: (v) => context.push('/$v'),
+            itemBuilder: (context) => const [
+              PopupMenuItem(
+                value: 'setlists',
+                child: ListTile(
+                  leading: Icon(Icons.playlist_play),
+                  title: Text('Setlists'),
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                ),
+              ),
+              PopupMenuItem(
+                value: 'tasks',
+                child: ListTile(
+                  leading: Icon(Icons.task_alt),
+                  title: Text('Tâches'),
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                ),
+              ),
+              PopupMenuItem(
+                value: 'planning',
+                child: ListTile(
+                  leading: Icon(Icons.calendar_month),
+                  title: Text('Planning'),
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                ),
+              ),
+            ],
+            icon: const Icon(Icons.more_vert),
           ),
           IconButton(
             tooltip: 'Remplacer une section…',
