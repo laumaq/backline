@@ -35,11 +35,12 @@ lib/
 │   ├── format.dart            fmt / fmtDuration / frDate / tsToSec / slugify
 │   ├── tempo.dart             mesures <-> secondes (port du web)
 │   ├── audio_edit.dart        splice + crossfade + égalisation RMS + WAV (pur Dart, testé)
+│   ├── peaks.dart            pyramide de peaks pour la waveform (pur Dart, testé)
 │   ├── track_upload.dart      upload signé bucket "tracks" + insert (miroir du web)
 │   └── player_service.dart    just_audio global (lecture continue entre écrans)
 └── features/
     ├── auth/                  login (email+mdp), AuthGate, memberProvider
-    ├── tracks/                liste groupée par titre + lecteur inline
+    ├── tracks/                liste + TrackDetailScreen (waveform, versions, commentaires)
     ├── record/                RecordScreen : micro (record, WAV PCM) + wakelock
     ├── upload/                UploadScreen : fichier audio existant (file_picker)
     └── edit/                  EditScreen : remplacer une section (M.x–M.y), crossfade + RMS, WAV

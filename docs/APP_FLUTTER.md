@@ -35,7 +35,7 @@ Backend 100 % partagé : même projet Supabase (REST + Storage signé + Realtime
 
 0. ✅ Fait : squelette compilable (`mobile/`), Auth (login/gate/membre lié), `schema.sql` v2 (`members.user_id` + policies commentés).
 1. ✅ Fait : `TracksListScreen` + lecteur global + URLs signées.
-2. TrackDetail : waveform depuis `tracks.peaks`, zoom multi-résolution, commentaires `#mm:ss` cliquables, realtime, filtres, édition/suppression, résolu, tempo/mesures (axe M12.3), switch de version avec position conservée.
+2. ✅ Fait (v1) : TrackDetailScreen — waveform (peaks calculés en local via ffmpeg, pyramide Dart pur), seek par tap, sélecteur de version avec position conservée, commentaires ancrés + realtime + ajout. Reste : édition/suppression de commentaire, réponses, filtres, types/destinataires, zoom multi-résolution.
 3. ✅ Enregistrement micro (`RecordScreen`, `record` + wakelock) et édition de sections (`EditScreen` : splice en Dart pur `core/audio_edit.dart` + décodage ffmpeg, upload signé comme sous-version). ✅ Upload fichier existant fait (`UploadScreen`, `file_picker` + durée via métadonnées, upload signé). Reste : tempo manuel + détection à l'upload.
 4. Setlists : `ReorderableListView`, notes, durée totale, export via `share_plus`.
 5. ✅ Fait : `audio_service` (contrôles média écran verrouillé, lecture écran éteint) + `flutter_foreground_task` (enregistrement micro 100 % écran éteint). Reste : cache offline, notifications push (FCM/APNs — rendu possible par Auth).
