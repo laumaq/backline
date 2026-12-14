@@ -583,6 +583,43 @@ export default function TrackPage() {
     if (error) setFormError(error.message);
   };
 
+  const [titleDraft, setTitleDraft] = useState("");
+  const [renaming, setRenaming] = useState(false);
+  const [applyToAllVersions, setApplyToAllVersions] = useState(true);
+
+  const startRename = () => {
+    if (!track) return;
+    setTitleDraft(track.title);
+    setRenaming(true);
+  };
+
+  const saveTitle = async () => {
+    if (!track || !titleDraft.trim() || titleDraft.trim() === track.title) {
+      setRenaming(false);
+      return;
+    }
+    const newTitle = titleDraft.trim();
+    const oldTitle = track.title;
+    setTrack({ ...track, title: newTitle });
+    setRenaming(false);
+    let error: { message: string } | null = null;
+    if (applyToAllVersions) {
+      // Toutes les versions portant l'ancien titre suivent le renommage
+      const res = await supabase
+        .from("tracks")
+        .update({ title: newTitle })
+        .eq("title", oldTitle);
+      error = res.error;
+    } else {
+      const res = await supabase
+        .from("tracks")
+        .update({ title: newTitle })
+        .eq("id", id);
+      error = res.error;
+    }
+    if (error) setFormError(error.message);
+  };
+
   const persistStructure = async (sections: TrackSection[]) => {
     if (!track || savingStructure) return false;
     setSavingStructure(true);
@@ -758,7 +795,51 @@ export default function TrackPage() {
         ← Retour
       </Link>
       <div className="flex items-center gap-3 flex-wrap">
-        <h1 className="text-2xl font-bold">{track.title}</h1>
+        {renaming ? (
+          <div className="flex items-center gap-2 flex-wrap">
+            <input
+              value={titleDraft}
+              onChange={(e) => setTitleDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") saveTitle();
+                if (e.key === "Escape") setRenaming(false);
+              }}
+              autoFocus
+              className="rounded border px-2 py-1 text-xl font-bold dark:bg-zinc-900 dark:border-zinc-700"
+            />
+            <label className="flex items-center gap-1 text-xs text-zinc-500">
+              <input
+                type="checkbox"
+                checked={applyToAllVersions}
+                onChange={(e) => setApplyToAllVersions(e.target.checked)}
+              />
+              toutes les versions de « {track.title} »
+            </label>
+            <button
+              onClick={saveTitle}
+              className="rounded bg-blue-600 px-3 py-1 text-sm text-white"
+            >
+              OK
+            </button>
+            <button
+              onClick={() => setRenaming(false)}
+              className="rounded border px-3 py-1 text-sm dark:border-zinc-700"
+            >
+              Annuler
+            </button>
+          </div>
+        ) : (
+          <h1 className="text-2xl font-bold">{track.title}</h1>
+        )}
+        {!renaming && (
+          <button
+            onClick={startRename}
+            title="Renommer le morceau"
+            className="rounded border px-2 py-1 text-xs dark:border-zinc-700"
+          >
+            ✏️ Renommer
+          </button>
+        )}
         <select
           value={track.status ?? "draft"}
           onChange={(e) => setTrackStatus(e.target.value)}

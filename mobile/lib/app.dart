@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'features/auth/auth_gate.dart';
 import 'features/edit/edit_screen.dart';
 import 'features/record/record_screen.dart';
+import 'features/upload/upload_screen.dart';
 
 class App extends StatelessWidget {
   const App({super.key});
@@ -17,6 +18,10 @@ class App extends StatelessWidget {
         GoRoute(
           path: '/record',
           builder: (context, state) => const RecordScreen(),
+        ),
+        GoRoute(
+          path: '/upload',
+          builder: (context, state) => const UploadScreen(),
         ),
         GoRoute(
           path: '/edit',
