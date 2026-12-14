@@ -41,7 +41,8 @@ lib/
     ├── auth/                  login (email+mdp), AuthGate, memberProvider
     ├── tracks/                liste groupée par titre + lecteur inline
     ├── record/                RecordScreen : micro (record, WAV PCM) + wakelock
-    └── edit/                  EditScreen : remplacer une section (M.x–M.y) par un extrait, crossfade + RMS, WAV
+    ├── upload/                UploadScreen : fichier audio existant (file_picker)
+    └── edit/                  EditScreen : remplacer une section (M.x–M.y), crossfade + RMS, WAV
 ```
 
 ## Enregistrement & édition (miroir du web /record et /edit)

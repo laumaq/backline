@@ -39,6 +39,11 @@ class TracksListScreen extends ConsumerWidget {
             icon: const Icon(Icons.mic),
           ),
           IconButton(
+            tooltip: 'Ajouter un fichier audio',
+            onPressed: () => context.push('/upload'),
+            icon: const Icon(Icons.audio_file),
+          ),
+          IconButton(
             tooltip: 'Remplacer une section…',
             onPressed: () => context.push('/edit'),
             icon: const Icon(Icons.content_cut),
@@ -192,10 +197,53 @@ class _PlayRow extends ConsumerWidget {
             onPressed: () => context.push('/edit?base=${track.id}'),
             icon: const Icon(Icons.content_cut, size: 20),
           ),
+          IconButton(
+            tooltip: 'Renommer cette version',
+            onPressed: () => _renameDialog(context, ref, track),
+            icon: const Icon(Icons.edit, size: 20),
+          ),
         ],
       ),
     );
   }
+}
+
+/// Dialogue de renommage d'une version (met à jour tracks.title).
+Future<void> _renameDialog(
+  BuildContext context,
+  WidgetRef ref,
+  Track track,
+) async {
+  final controller = TextEditingController(text: track.title);
+  final newTitle = await showDialog<String>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('Renommer'),
+      content: TextField(
+        controller: controller,
+        autofocus: true,
+        decoration: const InputDecoration(
+          labelText: 'Nouveau titre',
+          border: OutlineInputBorder(),
+        ),
+        onSubmitted: (v) => Navigator.of(ctx).pop(v.trim()),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(ctx).pop(null),
+          child: const Text('Annuler'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(ctx).pop(controller.text.trim()),
+          child: const Text('OK'),
+        ),
+      ],
+    ),
+  );
+  controller.dispose();
+  if (newTitle == null || newTitle.isEmpty || newTitle == track.title) return;
+  await supabase.from('tracks').update({'title': newTitle}).eq('id', track.id);
+  ref.invalidate(tracksProvider);
 }
 
 class _ProgressBar extends ConsumerWidget {
