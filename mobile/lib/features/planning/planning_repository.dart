@@ -6,6 +6,7 @@ import 'dart:async';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../core/recurrence.dart';
 import '../../core/supabase.dart';
 
 class Attendee {
@@ -28,6 +29,10 @@ class Rehearsal {
   final String? notes;
   final String kind;
   final List<Attendee> attendees;
+  final String? seriesId;
+  final String? recurrence;
+  final String? recurrenceUntil;
+  final int? recurrenceCount;
   const Rehearsal({
     required this.id,
     this.title,
@@ -36,6 +41,10 @@ class Rehearsal {
     this.notes,
     this.kind = 'rehearsal',
     this.attendees = const [],
+    this.seriesId,
+    this.recurrence,
+    this.recurrenceUntil,
+    this.recurrenceCount,
   });
   factory Rehearsal.fromJson(Map<String, dynamic> j) => Rehearsal(
     id: j['id'] as String,
@@ -44,6 +53,10 @@ class Rehearsal {
     place: j['place'] as String?,
     notes: j['notes'] as String?,
     kind: (j['kind'] as String?) ?? 'rehearsal',
+    seriesId: j['series_id'] as String?,
+    recurrence: j['recurrence'] as String?,
+    recurrenceUntil: j['recurrence_until'] as String?,
+    recurrenceCount: j['recurrence_count'] as int?,
     attendees: ((j['attendees'] as List?) ?? [])
         .map((a) => Attendee.fromJson(a as Map<String, dynamic>))
         .toList(),
@@ -90,7 +103,7 @@ class PlanningRepository {
   Future<List<Rehearsal>> fetchRehearsals() async {
     final rows = await supabase
         .from('rehearsals')
-        .select('id, title, starts_at, place, notes, kind, attendees:rehearsal_attendees(member_id, status, member:members!rehearsal_attendees_member_id_fkey(name))')
+        .select('id, title, starts_at, place, notes, kind, series_id, recurrence, recurrence_until, recurrence_count, attendees:rehearsal_attendees(member_id, status, member:members!rehearsal_attendees_member_id_fkey(name))')
         .order('starts_at', ascending: true);
     return (rows as List)
         .map((r) => Rehearsal.fromJson(r as Map<String, dynamic>))
@@ -132,19 +145,51 @@ class PlanningRepository {
     return controller.stream;
   }
 
+  /// Crée une répétition ; si récurrence != none, matérialise les
+  /// occurrences (tête de série + series_id pour les suivantes).
   Future<void> addRehearsal({
     String? title,
     required DateTime startsAt,
     String? place,
     String? notes,
     String kind = 'rehearsal',
-  }) => supabase.from('rehearsals').insert({
-    'title': title,
-    'starts_at': startsAt.toIso8601String(),
-    'place': place,
-    'notes': notes,
-    'kind': kind,
-  });
+    String recurrence = 'none',
+    DateTime? recurrenceUntil,
+    int? recurrenceCount,
+  }) async {
+    final head = await supabase
+        .from('rehearsals')
+        .insert({
+          'title': title,
+          'starts_at': startsAt.toIso8601String(),
+          'place': place,
+          'notes': notes,
+          'kind': kind,
+          'recurrence': recurrence,
+          'recurrence_until': recurrenceUntil?.toIso8601String().substring(0, 10),
+          'recurrence_count': recurrenceCount,
+        })
+        .select('id')
+        .single();
+    final headId = head['id'] as String;
+    if (recurrence == 'none') return;
+    final dates = expandRecurrence(
+      startsAt,
+      recurrence,
+      until: recurrenceUntil,
+      count: recurrenceCount,
+    );
+    for (final d in dates.skip(1)) {
+      await supabase.from('rehearsals').insert({
+        'title': title,
+        'starts_at': d.toIso8601String(),
+        'place': place,
+        'notes': notes,
+        'kind': kind,
+        'series_id': headId,
+      });
+    }
+  }
 
   Future<void> addEvent({
     required String name,
@@ -183,8 +228,15 @@ class PlanningRepository {
     }
   }
 
-  Future<void> removeRehearsal(String id) =>
-      supabase.from('rehearsals').delete().eq('id', id);
+  Future<void> removeRehearsal(String id, {bool wholeSeries = false}) {
+    if (!wholeSeries) {
+      return supabase.from('rehearsals').delete().eq('id', id);
+    }
+    return supabase
+        .from('rehearsals')
+        .delete()
+        .or('id.eq.$id,series_id.eq.$id');
+  }
   Future<void> removeEvent(String id) =>
       supabase.from('events').delete().eq('id', id);
 }

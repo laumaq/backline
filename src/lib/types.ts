@@ -97,6 +97,10 @@ export type Rehearsal = {
   kind: EventKind;
   created_at: string;
   attendees?: Attendee[];
+  series_id?: string | null;
+  recurrence?: "none" | "daily" | "weekly" | "monthly" | null;
+  recurrence_until?: string | null;
+  recurrence_count?: number | null;
 };
 
 export type Event = {

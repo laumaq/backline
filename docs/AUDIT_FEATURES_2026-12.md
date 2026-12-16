@@ -126,3 +126,6 @@ Date : 2026-12-14. Périmètre : portail web (Next.js, racine) + app Flutter
 | Mix V1 — UI timeline multipiste | ✅ éditeur `/mix/:id` : pistes, clips depuis les versions (drag = déplacer, tap = éditer début/offset/fades), volume/pan, mute/solo, aperçu du rendu, publication en sous-version ; entrée 🎚 sur la page morceau ; cycle CRUD validé en base (création → embed → cascade delete) |
 | Mix V1 — vérifs | ✅ `flutter analyze` 0 erreur, `flutter test` 28/28 (6 tests moteur mix), APK release réinstallé, démarrage OK |
 | Sondages de dispo, rappels push, chat PJ audio | ⏳ |
+| Agenda mode liste + 3 boutons (répétition/concert/événement) + récurrence (jusqu'à date / nb occurrences / indéfini 52 sem.) | ✅ web & app ; occurrences matérialisées (`series_id`), suppression occurrence ou série ; testé en base |
+| Présence « tous présents par défaut » | ✅ web & app : seuls no/peut-être comptent absents, statut perso ✓/?/✗ |
+| Moteur récurrence pur (Dart `core/recurrence.dart` + TS `src/lib/recurrence.ts`) | ✅ 6+5 tests (mensuel 31→28→31, until inclus, horizon 52) — app 34/34, web 45/45 |

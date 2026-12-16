@@ -289,3 +289,15 @@ drop policy if exists "mix_automation anon all" on mix_automation;
 create policy "mix_automation anon all" on mix_automation for all to anon using (true) with check (true);
 drop policy if exists "mix_automation auth all" on mix_automation;
 create policy "mix_automation auth all" on mix_automation for all to authenticated using (true) with check (true);
+
+-- ---------------------------------------------------------------------------
+-- Récurrence des répétitions : la tête de série porte la règle, les
+-- occurrences générées référencent series_id. Horodatées individuellement
+-- (présence par occurrence).
+-- ---------------------------------------------------------------------------
+alter table rehearsals add column if not exists series_id uuid references rehearsals(id) on delete cascade;
+alter table rehearsals add column if not exists recurrence text
+  check (recurrence in ('none', 'daily', 'weekly', 'monthly'));
+alter table rehearsals add column if not exists recurrence_until date;
+alter table rehearsals add column if not exists recurrence_count integer;
+create index if not exists rehearsals_series_idx on rehearsals (series_id);

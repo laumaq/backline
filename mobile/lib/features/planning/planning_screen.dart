@@ -1,5 +1,7 @@
-// Écran /planning : répétitions & concerts (miroir web /planning) — listes
-// temps réel, création, export .ics partagé, concert lié à une setlist.
+// Écran /planning : vrai agenda en mode liste — boutons dédiés
+// « + Répétition » (récurrence possible), « + Concert », « + Événement » ;
+// chaque occurrence : tous les membres présents par défaut, chacun peut
+// signaler son absence, présence visible en lecture. Export .ics, realtime.
 
 import 'dart:io';
 
@@ -46,13 +48,6 @@ Future<void> _shareIcs({
   await Share.shareXFiles([XFile(file.path)], text: summary);
 }
 
-class PlanningScreen extends ConsumerStatefulWidget {
-  const PlanningScreen({super.key});
-
-  @override
-  ConsumerState<PlanningScreen> createState() => _PlanningScreenState();
-}
-
 const Map<String, String> _kindLabels = {
   'rehearsal': 'Répète',
   'concert': 'Concert',
@@ -60,35 +55,53 @@ const Map<String, String> _kindLabels = {
   'other': 'Autre',
 };
 
-class _PlanningScreenState extends ConsumerState<PlanningScreen> {
-  // formulaires
-  final _rhTitle = TextEditingController();
-  final _rhPlace = TextEditingController();
-  final _rhNotes = TextEditingController();
-  DateTime? _rhWhen;
-  final _evName = TextEditingController();
-  final _evPlace = TextEditingController();
-  final _evNotes = TextEditingController();
-  DateTime? _evWhen;
-  String? _evSetlistId;
-  String _rhKind = 'rehearsal';
-  String _evKind = 'concert';
-  bool _busy = false;
+const Map<String, IconData> _kindIcons = {
+  'rehearsal': Icons.music_note,
+  'concert': Icons.star,
+  'jam': Icons.celebration,
+  'other': Icons.event,
+};
+
+/// Élément d'agenda unifié (répétition ou événement).
+class _AgendaItem {
+  final String id;
+  final String kind;
+  final String title;
+  final String startsAt;
+  final String? place;
+  final String? notes;
+  final String? setlistId;
+  final String? setlistName;
+  final String? seriesId;
+  final String? recurrence;
+  final List<Attendee> attendees;
+  final bool isEvent;
+  const _AgendaItem({
+    required this.id,
+    required this.kind,
+    required this.title,
+    required this.startsAt,
+    this.place,
+    this.notes,
+    this.setlistId,
+    this.setlistName,
+    this.seriesId,
+    this.recurrence,
+    this.attendees = const [],
+    required this.isEvent,
+  });
+}
+
+class PlanningScreen extends ConsumerStatefulWidget {
+  const PlanningScreen({super.key});
 
   @override
-  void dispose() {
-    for (final c in [
-      _rhTitle,
-      _rhPlace,
-      _rhNotes,
-      _evName,
-      _evPlace,
-      _evNotes,
-    ]) {
-      c.dispose();
-    }
-    super.dispose();
-  }
+  ConsumerState<PlanningScreen> createState() => _PlanningScreenState();
+}
+
+class _PlanningScreenState extends ConsumerState<PlanningScreen> {
+  bool _busy = false;
+  bool _showPast = false;
 
   Future<DateTime?> _pickWhen(DateTime? initial) async {
     final d = await showDatePicker(
@@ -106,50 +119,6 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
     return DateTime(d.year, d.month, d.day, t.hour, t.minute);
   }
 
-  Future<void> _addRehearsal() async {
-    if (_rhWhen == null || _busy) return;
-    setState(() => _busy = true);
-    await PlanningRepository().addRehearsal(
-      title: _rhTitle.text.trim().isEmpty ? null : _rhTitle.text.trim(),
-      startsAt: _rhWhen!,
-      place: _rhPlace.text.trim().isEmpty ? null : _rhPlace.text.trim(),
-      notes: _rhNotes.text.trim().isEmpty ? null : _rhNotes.text.trim(),
-      kind: _rhKind,
-    );
-    if (!mounted) return;
-    setState(() {
-      _busy = false;
-      _rhTitle.clear();
-      _rhPlace.clear();
-      _rhNotes.clear();
-      _rhWhen = null;
-      _rhKind = 'rehearsal';
-    });
-  }
-
-  Future<void> _addEvent() async {
-    if (_evName.text.trim().isEmpty || _evWhen == null || _busy) return;
-    setState(() => _busy = true);
-    await PlanningRepository().addEvent(
-      name: _evName.text.trim(),
-      startsAt: _evWhen!,
-      place: _evPlace.text.trim().isEmpty ? null : _evPlace.text.trim(),
-      setlistId: _evSetlistId,
-      notes: _evNotes.text.trim().isEmpty ? null : _evNotes.text.trim(),
-      kind: _evKind,
-    );
-    if (!mounted) return;
-    setState(() {
-      _busy = false;
-      _evName.clear();
-      _evPlace.clear();
-      _evNotes.clear();
-      _evWhen = null;
-      _evSetlistId = null;
-      _evKind = 'concert';
-    });
-  }
-
   Widget _whenButton(DateTime? when, VoidCallback onTap) => OutlinedButton.icon(
     onPressed: onTap,
     icon: const Icon(Icons.schedule),
@@ -161,20 +130,235 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
     ),
   );
 
-  Widget _attendanceRow({
-    String? rehearsalId,
-    String? eventId,
-    required List<Attendee> attendees,
-  }) {
+  // ------------------------------------------------------------- dialogues
+  Future<void> _addRehearsalDialog() async {
+    final title = TextEditingController();
+    final place = TextEditingController();
+    final notes = TextEditingController();
+    DateTime? when;
+    String recurrence = 'none';
+    String endMode = 'count'; // 'count' | 'until' | 'forever'
+    final countC = TextEditingController(text: '8');
+    DateTime? until;
+    await showDialog(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setD) => AlertDialog(
+          title: const Text('＋ Répétition'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: title,
+                  decoration: const InputDecoration(labelText: 'Titre (opt.)'),
+                ),
+                const SizedBox(height: 8),
+                _whenButton(when, () async {
+                  final w = await _pickWhen(when);
+                  if (w != null) setD(() => when = w);
+                }),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: place,
+                  decoration: const InputDecoration(labelText: 'Lieu'),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: notes,
+                  decoration: const InputDecoration(labelText: 'Notes (opt.)'),
+                ),
+                const SizedBox(height: 8),
+                DropdownButtonFormField<String>(
+                  initialValue: recurrence,
+                  decoration: const InputDecoration(labelText: 'Récurrence'),
+                  items: const [
+                    DropdownMenuItem(value: 'none', child: Text('Aucune')),
+                    DropdownMenuItem(value: 'daily', child: Text('Quotidienne')),
+                    DropdownMenuItem(value: 'weekly', child: Text('Hebdomadaire')),
+                    DropdownMenuItem(value: 'monthly', child: Text('Mensuelle')),
+                  ],
+                  onChanged: (v) {
+                    if (v != null) setD(() => recurrence = v);
+                  },
+                ),
+                if (recurrence != 'none') ...[
+                  const SizedBox(height: 8),
+                  DropdownButtonFormField<String>(
+                    initialValue: endMode,
+                    decoration: const InputDecoration(labelText: 'Jusqu\'à'),
+                    items: const [
+                      DropdownMenuItem(value: 'count', child: Text('Nombre d\'occurrences')),
+                      DropdownMenuItem(value: 'until', child: Text('Une date')),
+                      DropdownMenuItem(value: 'forever', child: Text('Sans fin (52 sem.)')),
+                    ],
+                    onChanged: (v) {
+                      if (v != null) setD(() => endMode = v);
+                    },
+                  ),
+                  if (endMode == 'count') ...[
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: countC,
+                      decoration: const InputDecoration(labelText: 'Occurrences (total)'),
+                      keyboardType: TextInputType.number,
+                    ),
+                  ],
+                  if (endMode == 'until') ...[
+                    const SizedBox(height: 8),
+                    _whenButton(until, () async {
+                      final d = await showDatePicker(
+                        context: context,
+                        initialDate: until ?? DateTime.now(),
+                        firstDate: DateTime(2000),
+                        lastDate: DateTime(2100),
+                      );
+                      if (d != null) setD(() => until = d);
+                    }),
+                  ],
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Annuler'),
+            ),
+            FilledButton(
+              onPressed: () async {
+                if (when == null) return;
+                Navigator.pop(context);
+                setState(() => _busy = true);
+                await PlanningRepository().addRehearsal(
+                  title: title.text.trim().isEmpty ? null : title.text.trim(),
+                  startsAt: when!,
+                  place: place.text.trim().isEmpty ? null : place.text.trim(),
+                  notes: notes.text.trim().isEmpty ? null : notes.text.trim(),
+                  recurrence: recurrence,
+                  recurrenceUntil: endMode == 'until' ? until : null,
+                  recurrenceCount: endMode == 'count'
+                      ? int.tryParse(countC.text)
+                      : null,
+                );
+                if (mounted) setState(() => _busy = false);
+              },
+              child: const Text('Ajouter'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _addEventDialog({required String defaultKind}) async {
+    final name = TextEditingController();
+    final place = TextEditingController();
+    final notes = TextEditingController();
+    DateTime? when;
+    String? setlistId;
+    String kind = defaultKind;
+    final setlists = ref.read(setlistsProvider).valueOrNull ?? [];
+    await showDialog(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setD) => AlertDialog(
+          title: Text(defaultKind == 'concert' ? '＋ Concert' : '＋ Événement'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: name,
+                  decoration: const InputDecoration(labelText: 'Nom'),
+                  autofocus: true,
+                ),
+                const SizedBox(height: 8),
+                _whenButton(when, () async {
+                  final w = await _pickWhen(when);
+                  if (w != null) setD(() => when = w);
+                }),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: place,
+                  decoration: const InputDecoration(labelText: 'Lieu'),
+                ),
+                if (defaultKind != 'concert') ...[
+                  const SizedBox(height: 8),
+                  DropdownButtonFormField<String>(
+                    initialValue: kind,
+                    decoration: const InputDecoration(labelText: 'Type'),
+                    items: _kindLabels.entries
+                        .where((e) => e.key != 'rehearsal')
+                        .map((e) => DropdownMenuItem(value: e.key, child: Text(e.value)))
+                        .toList(),
+                    onChanged: (v) {
+                      if (v != null) setD(() => kind = v);
+                    },
+                  ),
+                ],
+                const SizedBox(height: 8),
+                DropdownButtonFormField<String?>(
+                  initialValue: setlistId,
+                  decoration: const InputDecoration(labelText: 'Setlist (opt.)'),
+                  items: [
+                    const DropdownMenuItem(value: null, child: Text('Aucune')),
+                    for (final s in setlists)
+                      DropdownMenuItem(value: s.id, child: Text(s.name)),
+                  ],
+                  onChanged: (v) => setD(() => setlistId = v),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: notes,
+                  decoration: const InputDecoration(labelText: 'Notes (opt.)'),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Annuler'),
+            ),
+            FilledButton(
+              onPressed: () async {
+                if (when == null || name.text.trim().isEmpty) return;
+                Navigator.pop(context);
+                setState(() => _busy = true);
+                await PlanningRepository().addEvent(
+                  name: name.text.trim(),
+                  startsAt: when!,
+                  place: place.text.trim().isEmpty ? null : place.text.trim(),
+                  setlistId: setlistId,
+                  notes: notes.text.trim().isEmpty ? null : notes.text.trim(),
+                  kind: kind,
+                );
+                if (mounted) setState(() => _busy = false);
+              },
+              child: const Text('Ajouter'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ------------------------------------------------------------- présence
+  Widget _attendanceRow(_AgendaItem item) {
     final me = ref.watch(memberProvider).valueOrNull;
     final total = ref.watch(membersListProvider).valueOrNull?.length ?? 0;
+    // Par défaut tout le monde est présent : seuls "no"/"maybe" comptent absent.
+    final absent = item.attendees
+        .where((a) => a.status == 'no' || a.status == 'maybe')
+        .length;
+    final present = total - absent;
     final my = me == null
-        ? null
-        : attendees
-            .where((a) => a.memberId == me.id)
-            .map((a) => a.status)
-            .firstOrNull;
-    final yes = attendees.where((a) => a.status == 'yes').length;
+        ? 'yes'
+        : item.attendees
+              .where((a) => a.memberId == me.id)
+              .map((a) => a.status)
+              .firstOrNull ?? 'yes';
     final icons = {
       'yes': (Icons.check_circle, 'Présent'),
       'maybe': (Icons.help_outline, 'Peut-être'),
@@ -185,7 +369,7 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
       child: Row(
         children: [
           Text(
-            'Présents $yes/$total',
+            'Présents $present/$total',
             style: Theme.of(context).textTheme.bodySmall,
           ),
           const Spacer(),
@@ -199,8 +383,8 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
                   ? null
                   : () => PlanningRepository().setMyAttendance(
                         memberId: me.id,
-                        rehearsalId: rehearsalId,
-                        eventId: eventId,
+                        rehearsalId: item.isEvent ? null : item.id,
+                        eventId: item.isEvent ? item.id : null,
                         status: e.key,
                       ),
               icon: Icon(e.value.$1),
@@ -210,336 +394,219 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final setlists = ref.watch(setlistsProvider);
-    final now = DateTime.now();
-
-    return Scaffold(
-      appBar: AppBar(title: const Text('Planning')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
+  Future<void> _deleteItem(_AgendaItem item) async {
+    final isSeries =
+        !item.isEvent && (item.seriesId != null || item.recurrence != null && item.recurrence != 'none');
+    final choices = <String>[
+      'occurrence',
+      if (isSeries) 'series',
+      'cancel',
+    ];
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('Supprimer ?'),
         children: [
-          Text(
-            '🎵 Répétitions',
-            style: Theme.of(context).textTheme.titleMedium,
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(context, 'occurrence'),
+            child: const Text('Cette occurrence seule'),
           ),
-          const SizedBox(height: 8),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                children: [
-                  TextField(
-                    controller: _rhTitle,
-                    decoration: const InputDecoration(
-                      labelText: 'Titre (opt.)',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _whenButton(_rhWhen, () async {
-                          final w = await _pickWhen(_rhWhen);
-                          if (w != null) setState(() => _rhWhen = w);
-                        }),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: TextField(
-                          controller: _rhPlace,
-                          decoration: const InputDecoration(
-                            labelText: 'Lieu',
-                            border: OutlineInputBorder(),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  DropdownButtonFormField<String>(
-                    initialValue: _rhKind,
-                    decoration: const InputDecoration(
-                      labelText: 'Type',
-                      border: OutlineInputBorder(),
-                    ),
-                    items: _kindLabels.entries
-                        .map((e) => DropdownMenuItem(
-                              value: e.key,
-                              child: Text(e.value),
-                            ))
-                        .toList(),
-                    onChanged: (v) {
-                      if (v != null) setState(() => _rhKind = v);
-                    },
-                  ),
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: _rhNotes,
-                    decoration: const InputDecoration(
-                      labelText: 'Notes (morceaux travaillés…)',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: FilledButton(
-                      onPressed: _busy || _rhWhen == null
-                          ? null
-                          : _addRehearsal,
-                      child: const Text('Ajouter'),
-                    ),
-                  ),
-                ],
-              ),
+          if (isSeries)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, 'series'),
+              child: const Text('Toute la série'),
             ),
-          ),
-          StreamBuilder<List<Rehearsal>>(
-            stream: PlanningRepository().watchRehearsals(),
-            builder: (context, snap) {
-              final list = (snap.data ?? [])
-                  .where(
-                    (r) =>
-                        DateTime.parse(r.startsAt)
-                            .isAfter(now.subtract(const Duration(days: 1))),
-                  )
-                  .toList();
-              if (list.isEmpty) return const SizedBox.shrink();
-              return Column(
-                children: [
-                  for (final r in list)
-                    ListTile(
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                      leading: const Icon(Icons.music_note),
-                      title: Row(
-                        children: [
-                          Flexible(child: Text(r.title ?? 'Répétition')),
-                          const SizedBox(width: 6),
-                          Chip(
-                            label: Text(
-                              _kindLabels[r.kind] ?? r.kind,
-                              style: Theme.of(context).textTheme.labelSmall,
-                            ),
-                            visualDensity: VisualDensity.compact,
-                            materialTapTargetSize:
-                                MaterialTapTargetSize.shrinkWrap,
-                          ),
-                        ],
-                      ),
-                      subtitle: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '${_fmtWhen(r.startsAt)}${r.place != null ? ' · 📍 ${r.place}' : ''}${r.notes != null ? ' · ${r.notes}' : ''}',
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                          _attendanceRow(
-                            rehearsalId: r.id,
-                            attendees: r.attendees,
-                          ),
-                        ],
-                      ),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          IconButton(
-                            tooltip: 'Exporter .ics',
-                            onPressed: () => _shareIcs(
-                              uid: r.id,
-                              summary: r.title ?? 'Répétition',
-                              startsAt: DateTime.parse(r.startsAt),
-                              place: r.place,
-                              notes: r.notes,
-                            ),
-                            icon: const Icon(Icons.ios_share, size: 20),
-                          ),
-                          IconButton(
-                            onPressed: () =>
-                                PlanningRepository().removeRehearsal(r.id),
-                            icon: const Icon(Icons.delete_outline, size: 20),
-                          ),
-                        ],
-                      ),
-                    ),
-                ],
-              );
-            },
-          ),
-          const SizedBox(height: 16),
-          Text('🎤 Événements', style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 8),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                children: [
-                  TextField(
-                    controller: _evName,
-                    decoration: const InputDecoration(
-                      labelText: 'Nom',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  DropdownButtonFormField<String>(
-                    initialValue: _evKind,
-                    decoration: const InputDecoration(
-                      labelText: 'Type',
-                      border: OutlineInputBorder(),
-                    ),
-                    items: _kindLabels.entries
-                        .map((e) => DropdownMenuItem(
-                              value: e.key,
-                              child: Text(e.value),
-                            ))
-                        .toList(),
-                    onChanged: (v) {
-                      if (v != null) setState(() => _evKind = v);
-                    },
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _whenButton(_evWhen, () async {
-                          final w = await _pickWhen(_evWhen);
-                          if (w != null) setState(() => _evWhen = w);
-                        }),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: TextField(
-                          controller: _evPlace,
-                          decoration: const InputDecoration(
-                            labelText: 'Lieu',
-                            border: OutlineInputBorder(),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  DropdownButtonFormField<String>(
-                    value: _evSetlistId,
-                    decoration: const InputDecoration(
-                      labelText: 'Setlist',
-                      border: OutlineInputBorder(),
-                      isDense: true,
-                    ),
-                    items: [
-                      const DropdownMenuItem(
-                        value: null,
-                        child: Text('Aucune setlist'),
-                      ),
-                      for (final s in setlists.valueOrNull ?? [])
-                        DropdownMenuItem(value: s.id, child: Text(s.name)),
-                    ],
-                    onChanged: (v) => setState(() => _evSetlistId = v),
-                  ),
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: _evNotes,
-                    decoration: const InputDecoration(
-                      labelText: 'Notes',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: FilledButton(
-                      onPressed:
-                          _busy ||
-                              _evName.text.trim().isEmpty ||
-                              _evWhen == null
-                          ? null
-                          : _addEvent,
-                      child: const Text('Ajouter'),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          StreamBuilder<List<PlanningEvent>>(
-            stream: PlanningRepository().watchEvents(),
-            builder: (context, snap) {
-              final list = (snap.data ?? [])
-                  .where(
-                    (e) =>
-                        DateTime.parse(e.startsAt)
-                            .isAfter(now.subtract(const Duration(days: 1))),
-                  )
-                  .toList();
-              if (list.isEmpty) return const SizedBox.shrink();
-              return Column(
-                children: [
-                  for (final e in list)
-                    ListTile(
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                      leading: const Icon(Icons.star),
-                      title: Row(
-                        children: [
-                          Flexible(child: Text(e.name)),
-                          const SizedBox(width: 6),
-                          Chip(
-                            label: Text(
-                              _kindLabels[e.kind] ?? e.kind,
-                              style: Theme.of(context).textTheme.labelSmall,
-                            ),
-                            visualDensity: VisualDensity.compact,
-                            materialTapTargetSize:
-                                MaterialTapTargetSize.shrinkWrap,
-                          ),
-                        ],
-                      ),
-                      subtitle: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '${_fmtWhen(e.startsAt)}${e.place != null ? ' · 📍 ${e.place}' : ''}'
-                            '${e.setlistName != null ? ' · setlist ${e.setlistName}' : ''}'
-                            '${e.notes != null ? ' · ${e.notes}' : ''}',
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                          _attendanceRow(eventId: e.id, attendees: e.attendees),
-                        ],
-                      ),
-                      onTap: e.setlistId != null
-                          ? () => context.push('/setlists/${e.setlistId}')
-                          : null,
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          IconButton(
-                            tooltip: 'Exporter .ics',
-                            onPressed: () => _shareIcs(
-                              uid: e.id,
-                              summary: e.name,
-                              startsAt: DateTime.parse(e.startsAt),
-                              place: e.place,
-                              notes: e.notes,
-                            ),
-                            icon: const Icon(Icons.ios_share, size: 20),
-                          ),
-                          IconButton(
-                            onPressed: () =>
-                                PlanningRepository().removeEvent(e.id),
-                            icon: const Icon(Icons.delete_outline, size: 20),
-                          ),
-                        ],
-                      ),
-                    ),
-                ],
-              );
-            },
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(context, 'cancel'),
+            child: const Text('Annuler'),
           ),
         ],
+      ),
+    );
+    if (choice == null || choice == 'cancel') return;
+    if (item.isEvent) {
+      await PlanningRepository().removeEvent(item.id);
+    } else {
+      await PlanningRepository().removeRehearsal(
+        item.id,
+        wholeSeries: choice == 'series',
+      );
+    }
+  }
+
+  // ------------------------------------------------------------- build
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    return Scaffold(
+      appBar: AppBar(title: const Text('Agenda')),
+      body: Column(
+        children: [
+          if (_busy) const LinearProgressIndicator(),
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(
+              children: [
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed: _addRehearsalDialog,
+                    icon: const Icon(Icons.repeat),
+                    label: const Text('Répétition'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed: () => _addEventDialog(defaultKind: 'concert'),
+                    icon: const Icon(Icons.star),
+                    label: const Text('Concert'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () => _addEventDialog(defaultKind: 'jam'),
+                    icon: const Icon(Icons.event),
+                    label: const Text('Événement'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: StreamBuilder<List<Rehearsal>>(
+              stream: PlanningRepository().watchRehearsals(),
+              builder: (context, rSnap) => StreamBuilder<List<PlanningEvent>>(
+                stream: PlanningRepository().watchEvents(),
+                builder: (context, eSnap) {
+                  final items = <_AgendaItem>[
+                    for (final r in rSnap.data ?? [])
+                      _AgendaItem(
+                        id: r.id,
+                        kind: r.kind,
+                        title: r.title ?? 'Répétition',
+                        startsAt: r.startsAt,
+                        place: r.place,
+                        notes: r.notes,
+                        seriesId: r.seriesId,
+                        recurrence: r.recurrence,
+                        attendees: r.attendees,
+                        isEvent: false,
+                      ),
+                    for (final e in eSnap.data ?? [])
+                      _AgendaItem(
+                        id: e.id,
+                        kind: e.kind,
+                        title: e.name,
+                        startsAt: e.startsAt,
+                        place: e.place,
+                        notes: e.notes,
+                        setlistId: e.setlistId,
+                        setlistName: e.setlistName,
+                        attendees: e.attendees,
+                        isEvent: true,
+                      ),
+                  ]..sort(
+                      (a, b) => DateTime.parse(a.startsAt).compareTo(DateTime.parse(b.startsAt)),
+                    );
+                  final upcoming = items
+                      .where((i) => DateTime.parse(i.startsAt)
+                          .isAfter(now.subtract(const Duration(days: 1))))
+                      .toList();
+                  final past = items.where((i) => !upcoming.contains(i)).toList();
+                  return ListView(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    children: [
+                      if (upcoming.isEmpty)
+                        const Padding(
+                          padding: EdgeInsets.all(16),
+                          child: Text('Aucune date à venir.'),
+                        ),
+                      for (final i in upcoming) _itemTile(i),
+                      if (past.isNotEmpty)
+                        ListTile(
+                          dense: true,
+                          title: Text(
+                            _showPast
+                                ? 'Masquer les ${past.length} date(s) passée(s)'
+                                : 'Voir les ${past.length} date(s) passée(s)',
+                          ),
+                          trailing: Icon(
+                            _showPast ? Icons.expand_less : Icons.expand_more,
+                          ),
+                          onTap: () => setState(() => _showPast = !_showPast),
+                        ),
+                      if (_showPast) for (final i in past.reversed) _itemTile(i),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _itemTile(_AgendaItem i) {
+    final d = DateTime.parse(i.startsAt);
+    return Card(
+      child: ListTile(
+        leading: Icon(_kindIcons[i.kind] ?? Icons.event),
+        title: Row(
+          children: [
+            Flexible(child: Text(i.title, overflow: TextOverflow.ellipsis)),
+            const SizedBox(width: 6),
+            Chip(
+              label: Text(
+                _kindLabels[i.kind] ?? i.kind,
+                style: Theme.of(context).textTheme.labelSmall,
+              ),
+              visualDensity: VisualDensity.compact,
+              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            if (!i.isEvent && i.recurrence != null && i.recurrence != 'none')
+              const Padding(
+                padding: EdgeInsets.only(left: 4),
+                child: Icon(Icons.repeat, size: 16),
+              ),
+          ],
+        ),
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '${_fmtWhen(i.startsAt)}'
+              '${i.place != null ? ' · 📍 ${i.place}' : ''}'
+              '${i.setlistName != null ? ' · setlist ${i.setlistName}' : ''}'
+              '${i.notes != null ? ' · ${i.notes}' : ''}',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            _attendanceRow(i),
+          ],
+        ),
+        isThreeLine: true,
+        onTap: i.setlistId != null ? () => context.push('/setlists/${i.setlistId}') : null,
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            IconButton(
+              tooltip: 'Exporter .ics',
+              onPressed: () => _shareIcs(
+                uid: i.id,
+                summary: i.title,
+                startsAt: d,
+                place: i.place,
+                notes: i.notes,
+              ),
+              icon: const Icon(Icons.ios_share, size: 20),
+            ),
+            IconButton(
+              onPressed: () => _deleteItem(i),
+              icon: const Icon(Icons.delete_outline, size: 20),
+            ),
+          ],
+        ),
       ),
     );
   }
