@@ -19,6 +19,7 @@ import '../../core/peaks.dart';
 import '../../core/player_service.dart';
 import '../../core/supabase.dart';
 import '../auth/auth_providers.dart';
+import '../mix/mix_repository.dart';
 import 'comments_repository.dart';
 import 'track_model.dart';
 import 'tracks_list_screen.dart';
@@ -68,6 +69,45 @@ class _TrackDetailScreenState extends ConsumerState<TrackDetailScreen> {
   String? _commentTypeId;
   String? _replyToId;
   bool _unresolvedOnly = false;
+
+  Future<void> _openMix(
+    BuildContext context,
+    WidgetRef ref,
+    Track track,
+  ) async {
+    final projects = await MixRepository().fetchProjectsForTrack(track.id);
+    if (!context.mounted) return;
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('Mix multipiste'),
+        children: [
+          for (final p in projects)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, p.id),
+              child: Text('🎚 ${p.name}'),
+            ),
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(context, 'new'),
+            child: const Text('＋ Nouveau projet de mix'),
+          ),
+        ],
+      ),
+    );
+    if (choice == null || !context.mounted) return;
+    if (choice == 'new') {
+      final me = ref.read(memberProvider).valueOrNull;
+      if (me == null) return;
+      final id = await MixRepository().createProject(
+        trackId: track.id,
+        name: 'Mix ${DateTime.now().toIso8601String().substring(0, 16).replaceAll('T', ' ')}',
+        authorId: me.id,
+      );
+      if (context.mounted) context.push('/mix/$id');
+    } else {
+      context.push('/mix/$choice');
+    }
+  }
 
   @override
   void initState() {
@@ -186,6 +226,16 @@ class _TrackDetailScreenState extends ConsumerState<TrackDetailScreen> {
           appBar: AppBar(
             title: Text(track.title, overflow: TextOverflow.ellipsis),
             actions: [
+              IconButton(
+                tooltip: 'Chat du morceau',
+                onPressed: () => context.push('/chat/track/${track.id}'),
+                icon: const Icon(Icons.forum),
+              ),
+              IconButton(
+                tooltip: 'Mixer (projets de mix)',
+                onPressed: () => _openMix(context, ref, track),
+                icon: const Icon(Icons.tune),
+              ),
               IconButton(
                 tooltip: 'Remplacer une section…',
                 onPressed: () => context.push('/edit?base=${track.id}'),

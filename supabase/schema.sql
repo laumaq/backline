@@ -148,8 +148,144 @@ create table if not exists events (
   notes text,
   created_at timestamptz not null default now()
 );
+
+-- ---------------------------------------------------------------------------
+-- Agenda enrichi : type d'événement (répète/concert/jam/autre) + présence
+-- ---------------------------------------------------------------------------
+alter table rehearsals add column if not exists kind text not null default 'rehearsal'
+  check (kind in ('rehearsal', 'concert', 'jam', 'other'));
+alter table events add column if not exists kind text not null default 'concert'
+  check (kind in ('rehearsal', 'concert', 'jam', 'other'));
+
+create table if not exists rehearsal_attendees (
+  id uuid primary key default gen_random_uuid(),
+  rehearsal_id uuid not null references rehearsals(id) on delete cascade,
+  member_id uuid not null references members(id) on delete cascade,
+  status text not null default 'pending'
+    check (status in ('pending', 'yes', 'no', 'maybe')),
+  created_at timestamptz not null default now(),
+  unique (rehearsal_id, member_id)
+);
+alter table rehearsal_attendees enable row level security;
+drop policy if exists "rehearsal_attendees anon all" on rehearsal_attendees;
+create policy "rehearsal_attendees anon all" on rehearsal_attendees for all to anon using (true) with check (true);
+drop policy if exists "rehearsal_attendees auth all" on rehearsal_attendees;
+create policy "rehearsal_attendees auth all" on rehearsal_attendees for all to authenticated using (true) with check (true);
+
+create table if not exists event_attendees (
+  id uuid primary key default gen_random_uuid(),
+  event_id uuid not null references events(id) on delete cascade,
+  member_id uuid not null references members(id) on delete cascade,
+  status text not null default 'pending'
+    check (status in ('pending', 'yes', 'no', 'maybe')),
+  created_at timestamptz not null default now(),
+  unique (event_id, member_id)
+);
+alter table event_attendees enable row level security;
+drop policy if exists "event_attendees anon all" on event_attendees;
+create policy "event_attendees anon all" on event_attendees for all to anon using (true) with check (true);
+drop policy if exists "event_attendees auth all" on event_attendees;
+create policy "event_attendees auth all" on event_attendees for all to authenticated using (true) with check (true);
 alter table events enable row level security;
 drop policy if exists "events anon all" on events;
 create policy "events anon all" on events for all to anon using (true) with check (true);
 drop policy if exists "events auth all" on events;
 create policy "events auth all" on events for all to authenticated using (true) with check (true);
+
+-- ---------------------------------------------------------------------------
+-- Chat du groupe : canal 'general' + canal par morceau 'track:<id>'.
+-- ---------------------------------------------------------------------------
+create table if not exists chat_messages (
+  id uuid primary key default gen_random_uuid(),
+  channel text not null default 'general',
+  author_id uuid not null references members(id) on delete cascade,
+  body text,
+  track_id uuid references tracks(id) on delete cascade,
+  reply_to uuid references chat_messages(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+create index if not exists chat_messages_channel_idx on chat_messages (channel, created_at);
+alter table chat_messages enable row level security;
+drop policy if exists "chat_messages anon all" on chat_messages;
+create policy "chat_messages anon all" on chat_messages for all to anon using (true) with check (true);
+drop policy if exists "chat_messages auth all" on chat_messages;
+create policy "chat_messages auth all" on chat_messages for all to authenticated using (true) with check (true);
+
+-- Dernier message lu par membre et par canal (badge « non lus »)
+create table if not exists chat_reads (
+  member_id uuid not null references members(id) on delete cascade,
+  channel text not null,
+  last_read_at timestamptz not null default now(),
+  primary key (member_id, channel)
+);
+alter table chat_reads enable row level security;
+drop policy if exists "chat_reads anon all" on chat_reads;
+create policy "chat_reads anon all" on chat_reads for all to anon using (true) with check (true);
+drop policy if exists "chat_reads auth all" on chat_reads;
+create policy "chat_reads auth all" on chat_reads for all to authenticated using (true) with check (true);
+
+-- ---------------------------------------------------------------------------
+-- Mix multipiste : projets de mix (pistes + clips + automation + fx)
+-- ---------------------------------------------------------------------------
+create table if not exists mix_projects (
+  id uuid primary key default gen_random_uuid(),
+  track_id uuid not null references tracks(id) on delete cascade,
+  name text not null,
+  author_id uuid not null references members(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+alter table mix_projects enable row level security;
+drop policy if exists "mix_projects anon all" on mix_projects;
+create policy "mix_projects anon all" on mix_projects for all to anon using (true) with check (true);
+drop policy if exists "mix_projects auth all" on mix_projects;
+create policy "mix_projects auth all" on mix_projects for all to authenticated using (true) with check (true);
+
+create table if not exists mix_tracks (
+  id uuid primary key default gen_random_uuid(),
+  project_id uuid not null references mix_projects(id) on delete cascade,
+  label text not null,
+  color text,
+  "order" integer not null default 0,
+  muted boolean not null default false,
+  solo boolean not null default false,
+  volume real not null default 1.0,
+  pan real not null default 0.0
+);
+create index if not exists mix_tracks_project_idx on mix_tracks (project_id, "order");
+alter table mix_tracks enable row level security;
+drop policy if exists "mix_tracks anon all" on mix_tracks;
+create policy "mix_tracks anon all" on mix_tracks for all to anon using (true) with check (true);
+drop policy if exists "mix_tracks auth all" on mix_tracks;
+create policy "mix_tracks auth all" on mix_tracks for all to authenticated using (true) with check (true);
+
+create table if not exists mix_clips (
+  id uuid primary key default gen_random_uuid(),
+  track_id uuid not null references mix_tracks(id) on delete cascade,
+  source_track_id uuid references tracks(id) on delete set null,
+  file_url text,
+  start_sec real not null default 0,
+  offset_sec real not null default 0,
+  fade_in real not null default 0,
+  fade_out real not null default 0
+);
+create index if not exists mix_clips_track_idx on mix_clips (track_id);
+alter table mix_clips enable row level security;
+drop policy if exists "mix_clips anon all" on mix_clips;
+create policy "mix_clips anon all" on mix_clips for all to anon using (true) with check (true);
+drop policy if exists "mix_clips auth all" on mix_clips;
+create policy "mix_clips auth all" on mix_clips for all to authenticated using (true) with check (true);
+
+create table if not exists mix_automation (
+  id uuid primary key default gen_random_uuid(),
+  track_id uuid not null references mix_tracks(id) on delete cascade,
+  param text not null check (param in ('volume', 'pan')),
+  t_sec real not null,
+  value real not null
+);
+create index if not exists mix_automation_track_idx on mix_automation (track_id, param, t_sec);
+alter table mix_automation enable row level security;
+drop policy if exists "mix_automation anon all" on mix_automation;
+create policy "mix_automation anon all" on mix_automation for all to anon using (true) with check (true);
+drop policy if exists "mix_automation auth all" on mix_automation;
+create policy "mix_automation auth all" on mix_automation for all to authenticated using (true) with check (true);

@@ -15,7 +15,9 @@ dependencies:
   flutter_riverpod: ^2.6.1
   go_router: ^14.8.1
   intl: ^0.20.0
-  record: ^5.2.1
+  # ^6.2.1 : aligne record_linux/platform_interface (la 5.2.1 résolvait un
+  # record_linux incompatible avec record_platform_interface 1.6).
+  record: ^6.2.1
   wakelock_plus: ^1.2.8
   path_provider: ^2.1.4
   path: ^1.9.0
@@ -25,11 +27,15 @@ dependencies:
   # Service foreground Android : enregistrement micro 100 % écran éteint
   flutter_foreground_task: ^8.14.0
   # Upload d'un fichier audio existant depuis le téléphone
-  file_picker: ^8.1.4
+  # ^10.3.10 : la 8.x est compilée contre l'API 34, incompatible avec le
+  # compileSdk 36 exigé par flutter_plugin_android_lifecycle récent.
+  file_picker: ^10.3.10
   # Partage (export .ics du planning, partage de versions…)
   share_plus: ^10.1.0
   # Décodage des fichiers audio (mp3/webm/m4a/wav) en PCM pour l'écran /edit
-  ffmpeg_kit_flutter_new: ^2.0.0
+  # ^5.0.0 : la 2.0.0 téléchargeait un AAR depuis une release GitHub supprimée
+  # (7.0) ; la 5.0.0 tire l'AAR de Maven Central (com.antonkarpenko:ffmpeg-kit-full-gpl).
+  ffmpeg_kit_flutter_new: ^5.0.0
 
 dev_dependencies:
   flutter_test:

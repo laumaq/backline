@@ -11,6 +11,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../core/format.dart';
 import '../../core/ics.dart';
+import '../auth/auth_providers.dart';
 import '../setlists/setlists_screen.dart';
 import 'planning_repository.dart';
 
@@ -52,6 +53,13 @@ class PlanningScreen extends ConsumerStatefulWidget {
   ConsumerState<PlanningScreen> createState() => _PlanningScreenState();
 }
 
+const Map<String, String> _kindLabels = {
+  'rehearsal': 'Répète',
+  'concert': 'Concert',
+  'jam': 'Jam',
+  'other': 'Autre',
+};
+
 class _PlanningScreenState extends ConsumerState<PlanningScreen> {
   // formulaires
   final _rhTitle = TextEditingController();
@@ -63,6 +71,8 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
   final _evNotes = TextEditingController();
   DateTime? _evWhen;
   String? _evSetlistId;
+  String _rhKind = 'rehearsal';
+  String _evKind = 'concert';
   bool _busy = false;
 
   @override
@@ -104,6 +114,7 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
       startsAt: _rhWhen!,
       place: _rhPlace.text.trim().isEmpty ? null : _rhPlace.text.trim(),
       notes: _rhNotes.text.trim().isEmpty ? null : _rhNotes.text.trim(),
+      kind: _rhKind,
     );
     if (!mounted) return;
     setState(() {
@@ -112,6 +123,7 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
       _rhPlace.clear();
       _rhNotes.clear();
       _rhWhen = null;
+      _rhKind = 'rehearsal';
     });
   }
 
@@ -124,6 +136,7 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
       place: _evPlace.text.trim().isEmpty ? null : _evPlace.text.trim(),
       setlistId: _evSetlistId,
       notes: _evNotes.text.trim().isEmpty ? null : _evNotes.text.trim(),
+      kind: _evKind,
     );
     if (!mounted) return;
     setState(() {
@@ -133,6 +146,7 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
       _evNotes.clear();
       _evWhen = null;
       _evSetlistId = null;
+      _evKind = 'concert';
     });
   }
 
@@ -146,6 +160,55 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
                 '${when.hour.toString().padLeft(2, '0')}:${when.minute.toString().padLeft(2, '0')}',
     ),
   );
+
+  Widget _attendanceRow({
+    String? rehearsalId,
+    String? eventId,
+    required List<Attendee> attendees,
+  }) {
+    final me = ref.watch(memberProvider).valueOrNull;
+    final total = ref.watch(membersListProvider).valueOrNull?.length ?? 0;
+    final my = me == null
+        ? null
+        : attendees
+            .where((a) => a.memberId == me.id)
+            .map((a) => a.status)
+            .firstOrNull;
+    final yes = attendees.where((a) => a.status == 'yes').length;
+    final icons = {
+      'yes': (Icons.check_circle, 'Présent'),
+      'maybe': (Icons.help_outline, 'Peut-être'),
+      'no': (Icons.cancel_outlined, 'Absent'),
+    };
+    return Padding(
+      padding: const EdgeInsets.only(top: 2),
+      child: Row(
+        children: [
+          Text(
+            'Présents $yes/$total',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          const Spacer(),
+          for (final e in icons.entries)
+            IconButton(
+              tooltip: e.value.$2,
+              visualDensity: VisualDensity.compact,
+              iconSize: 20,
+              color: my == e.key ? Theme.of(context).colorScheme.primary : null,
+              onPressed: me == null
+                  ? null
+                  : () => PlanningRepository().setMyAttendance(
+                        memberId: me.id,
+                        rehearsalId: rehearsalId,
+                        eventId: eventId,
+                        status: e.key,
+                      ),
+              icon: Icon(e.value.$1),
+            ),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -196,6 +259,23 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
                     ],
                   ),
                   const SizedBox(height: 8),
+                  DropdownButtonFormField<String>(
+                    initialValue: _rhKind,
+                    decoration: const InputDecoration(
+                      labelText: 'Type',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: _kindLabels.entries
+                        .map((e) => DropdownMenuItem(
+                              value: e.key,
+                              child: Text(e.value),
+                            ))
+                        .toList(),
+                    onChanged: (v) {
+                      if (v != null) setState(() => _rhKind = v);
+                    },
+                  ),
+                  const SizedBox(height: 8),
                   TextField(
                     controller: _rhNotes,
                     decoration: const InputDecoration(
@@ -235,10 +315,33 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
                       dense: true,
                       contentPadding: EdgeInsets.zero,
                       leading: const Icon(Icons.music_note),
-                      title: Text(r.title ?? 'Répétition'),
-                      subtitle: Text(
-                        '${_fmtWhen(r.startsAt)}${r.place != null ? ' · 📍 ${r.place}' : ''}${r.notes != null ? ' · ${r.notes}' : ''}',
-                        style: Theme.of(context).textTheme.bodySmall,
+                      title: Row(
+                        children: [
+                          Flexible(child: Text(r.title ?? 'Répétition')),
+                          const SizedBox(width: 6),
+                          Chip(
+                            label: Text(
+                              _kindLabels[r.kind] ?? r.kind,
+                              style: Theme.of(context).textTheme.labelSmall,
+                            ),
+                            visualDensity: VisualDensity.compact,
+                            materialTapTargetSize:
+                                MaterialTapTargetSize.shrinkWrap,
+                          ),
+                        ],
+                      ),
+                      subtitle: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '${_fmtWhen(r.startsAt)}${r.place != null ? ' · 📍 ${r.place}' : ''}${r.notes != null ? ' · ${r.notes}' : ''}',
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                          _attendanceRow(
+                            rehearsalId: r.id,
+                            attendees: r.attendees,
+                          ),
+                        ],
                       ),
                       trailing: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -267,7 +370,7 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
             },
           ),
           const SizedBox(height: 16),
-          Text('🎤 Concerts', style: Theme.of(context).textTheme.titleMedium),
+          Text('🎤 Événements', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 8),
           Card(
             child: Padding(
@@ -277,9 +380,26 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
                   TextField(
                     controller: _evName,
                     decoration: const InputDecoration(
-                      labelText: 'Nom du concert',
+                      labelText: 'Nom',
                       border: OutlineInputBorder(),
                     ),
+                  ),
+                  const SizedBox(height: 8),
+                  DropdownButtonFormField<String>(
+                    initialValue: _evKind,
+                    decoration: const InputDecoration(
+                      labelText: 'Type',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: _kindLabels.entries
+                        .map((e) => DropdownMenuItem(
+                              value: e.key,
+                              child: Text(e.value),
+                            ))
+                        .toList(),
+                    onChanged: (v) {
+                      if (v != null) setState(() => _evKind = v);
+                    },
                   ),
                   const SizedBox(height: 8),
                   Row(
@@ -363,12 +483,32 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
                       dense: true,
                       contentPadding: EdgeInsets.zero,
                       leading: const Icon(Icons.star),
-                      title: Text(e.name),
-                      subtitle: Text(
-                        '${_fmtWhen(e.startsAt)}${e.place != null ? ' · 📍 ${e.place}' : ''}'
-                        '${e.setlistName != null ? ' · setlist ${e.setlistName}' : ''}'
-                        '${e.notes != null ? ' · ${e.notes}' : ''}',
-                        style: Theme.of(context).textTheme.bodySmall,
+                      title: Row(
+                        children: [
+                          Flexible(child: Text(e.name)),
+                          const SizedBox(width: 6),
+                          Chip(
+                            label: Text(
+                              _kindLabels[e.kind] ?? e.kind,
+                              style: Theme.of(context).textTheme.labelSmall,
+                            ),
+                            visualDensity: VisualDensity.compact,
+                            materialTapTargetSize:
+                                MaterialTapTargetSize.shrinkWrap,
+                          ),
+                        ],
+                      ),
+                      subtitle: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '${_fmtWhen(e.startsAt)}${e.place != null ? ' · 📍 ${e.place}' : ''}'
+                            '${e.setlistName != null ? ' · setlist ${e.setlistName}' : ''}'
+                            '${e.notes != null ? ' · ${e.notes}' : ''}',
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                          _attendanceRow(eventId: e.id, attendees: e.attendees),
+                        ],
                       ),
                       onTap: e.setlistId != null
                           ? () => context.push('/setlists/${e.setlistId}')

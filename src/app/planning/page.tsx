@@ -4,10 +4,10 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { supabase } from "@/lib/supabase";
+import { loadIdentity, supabase } from "@/lib/supabase";
 import { frDateTime } from "@/lib/format";
 import { buildIcs } from "@/lib/ics";
-import { Event, Rehearsal, Setlist } from "@/lib/types";
+import { Attendee, Event, EventKind, EVENT_KIND_LABELS, Rehearsal, Setlist } from "@/lib/types";
 
 const fmtWhen = (iso: string) => {
   const d = new Date(iso);
@@ -53,6 +53,8 @@ export default function PlanningPage() {
   const [rhPlace, setRhPlace] = useState("");
   const [rhNotes, setRhNotes] = useState("");
   const [evName, setEvName] = useState("");
+  const [rhKind, setRhKind] = useState<EventKind>("rehearsal");
+  const [evKind, setEvKind] = useState<EventKind>("concert");
   const [evWhen, setEvWhen] = useState("");
   const [evPlace, setEvPlace] = useState("");
   const [evSetlistId, setEvSetlistId] = useState("");
@@ -66,7 +68,7 @@ export default function PlanningPage() {
         .order("starts_at", { ascending: true }),
       supabase
         .from("events")
-        .select(`*, setlist:setlists!events_setlist_id_fkey(name)`)
+        .select(`*, setlist:setlists!events_setlist_id_fkey(name), attendees:event_attendees(member_id, status, member:members!event_attendees_member_id_fkey(name))`)
         .order("starts_at", { ascending: true }),
       supabase.from("setlists").select("id, name").order("name"),
     ]).then(([r, e, s]) => {
@@ -99,6 +101,50 @@ export default function PlanningPage() {
 
   const toIso = (local: string) => new Date(local).toISOString();
 
+  const setMyAttendance = async (
+    kind: "rehearsal" | "event",
+    id: string,
+    status: "yes" | "no" | "maybe"
+  ) => {
+    const me = loadIdentity();
+    if (!me) return;
+    const table = kind === "rehearsal" ? "rehearsal_attendees" : "event_attendees";
+    const fk = kind === "rehearsal" ? "rehearsal_id" : "event_id";
+    await supabase.from(table).upsert(
+      { [fk]: id, member_id: me, status },
+      { onConflict: `${fk},member_id` }
+    );
+    load();
+  };
+
+  const attendanceLine = (
+    kind: "rehearsal" | "event",
+    id: string,
+    attendees: Attendee[] | undefined
+  ) => {
+    const a = attendees ?? [];
+    const yes = a.filter((x) => x.status === "yes").length;
+    const me = loadIdentity();
+    const my = a.find((x) => x.member_id === me)?.status;
+    return (
+      <div className="mt-1 flex items-center gap-2 text-xs text-zinc-500">
+        <span>Présents {yes}</span>
+        <span className="flex gap-1">
+          {(["yes", "maybe", "no"] as const).map((st) => (
+            <button
+              key={st}
+              onClick={() => setMyAttendance(kind, id, st)}
+              className={`rounded border px-1.5 py-0.5 ${my === st ? "border-blue-600 text-blue-600" : "dark:border-zinc-700"}`}
+              title={st === "yes" ? "Présent" : st === "maybe" ? "Peut-être" : "Absent"}
+            >
+              {st === "yes" ? "✓" : st === "maybe" ? "?" : "✗"}
+            </button>
+          ))}
+        </span>
+      </div>
+    );
+  };
+
   const addRehearsal = async () => {
     if (!rhWhen || busy) return;
     setBusy(true);
@@ -108,6 +154,7 @@ export default function PlanningPage() {
       starts_at: toIso(rhWhen),
       place: rhPlace.trim() || null,
       notes: rhNotes.trim() || null,
+      kind: rhKind,
     });
     setBusy(false);
     if (err) {
@@ -118,6 +165,7 @@ export default function PlanningPage() {
     setRhWhen("");
     setRhPlace("");
     setRhNotes("");
+    setRhKind("rehearsal");
     load();
   };
 
@@ -131,6 +179,7 @@ export default function PlanningPage() {
       place: evPlace.trim() || null,
       setlist_id: evSetlistId || null,
       notes: evNotes.trim() || null,
+      kind: evKind,
     });
     setBusy(false);
     if (err) {
@@ -142,6 +191,7 @@ export default function PlanningPage() {
     setEvPlace("");
     setEvSetlistId("");
     setEvNotes("");
+    setEvKind("concert");
     load();
   };
 
@@ -191,6 +241,15 @@ export default function PlanningPage() {
               placeholder="Lieu"
               className="rounded border p-2 dark:bg-zinc-900 dark:border-zinc-700"
             />
+            <select
+              value={rhKind}
+              onChange={(e) => setRhKind(e.target.value as EventKind)}
+              className="rounded border p-2 dark:bg-zinc-900 dark:border-zinc-700"
+            >
+              {(Object.keys(EVENT_KIND_LABELS) as EventKind[]).map((k) => (
+                <option key={k} value={k}>{EVENT_KIND_LABELS[k]}</option>
+              ))}
+            </select>
             <button
               onClick={addRehearsal}
               disabled={busy || !rhWhen}
@@ -215,11 +274,15 @@ export default function PlanningPage() {
             >
               <div className="flex-1">
                 <span className="font-medium">{r.title ?? "Répétition"}</span>
+                <span className="ml-2 rounded-full bg-zinc-200 dark:bg-zinc-700 px-2 py-0.5 text-xs">
+                  {EVENT_KIND_LABELS[r.kind] ?? r.kind}
+                </span>
                 <div className="text-sm text-zinc-500">
                   {renderWhen(r.starts_at)}
                   {r.place ? ` · 📍 ${r.place}` : ""}
                   {r.notes ? ` · ${r.notes}` : ""}
                 </div>
+                {attendanceLine("rehearsal", r.id, r.attendees)}
               </div>
               <button
                 onClick={() => downloadIcs(r.id, r.title ?? "Répétition", r.starts_at, r.place, r.notes)}
@@ -262,13 +325,13 @@ export default function PlanningPage() {
       </section>
 
       <section className="space-y-3">
-        <h2 className="text-xl font-semibold">🎤 Concerts</h2>
+        <h2 className="text-xl font-semibold">🎤 Événements</h2>
         <div className="rounded-lg border p-4 space-y-2 dark:border-zinc-800">
           <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
             <input
               value={evName}
               onChange={(e) => setEvName(e.target.value)}
-              placeholder="Nom du concert"
+              placeholder="Nom"
               className="rounded border p-2 dark:bg-zinc-900 dark:border-zinc-700"
             />
             <input
@@ -293,6 +356,15 @@ export default function PlanningPage() {
                 <option key={s.id} value={s.id}>
                   {s.name}
                 </option>
+              ))}
+            </select>
+            <select
+              value={evKind}
+              onChange={(e) => setEvKind(e.target.value as EventKind)}
+              className="rounded border p-2 bg-white dark:bg-zinc-900 dark:border-zinc-700"
+            >
+              {(Object.keys(EVENT_KIND_LABELS) as EventKind[]).map((k) => (
+                <option key={k} value={k}>{EVENT_KIND_LABELS[k]}</option>
               ))}
             </select>
           </div>
@@ -321,6 +393,9 @@ export default function PlanningPage() {
             >
               <div className="flex-1">
                 <span className="font-medium">{e.name}</span>
+                <span className="ml-2 rounded-full bg-zinc-200 dark:bg-zinc-700 px-2 py-0.5 text-xs">
+                  {EVENT_KIND_LABELS[e.kind] ?? e.kind}
+                </span>
                 <div className="text-sm text-zinc-500">
                   {renderWhen(e.starts_at)}
                   {e.place ? ` · 📍 ${e.place}` : ""}
@@ -337,6 +412,7 @@ export default function PlanningPage() {
                   ) : null}
                   {e.notes ? ` · ${e.notes}` : ""}
                 </div>
+                {attendanceLine("event", e.id, e.attendees)}
               </div>
               <button
                 onClick={() => downloadIcs(e.id, e.name, e.starts_at, e.place, e.notes)}

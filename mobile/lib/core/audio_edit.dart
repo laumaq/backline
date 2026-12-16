@@ -210,6 +210,29 @@ Uint8List encodeWav(List<Float32List> channels, int sampleRate) {
   return buf.buffer.asUint8List();
 }
 
+/// Vrai si [bytes] commence par un en-tête RIFF/WAVE.
+bool isWav(Uint8List bytes) =>
+    bytes.length >= 12 &&
+    String.fromCharCodes(bytes.sublist(0, 4)) == 'RIFF' &&
+    String.fromCharCodes(bytes.sublist(8, 12)) == 'WAVE';
+
+/// Encapsule un flux PCM 16 bits brut (sans en-tête — ce que produit le plugin
+/// `record` sur Android avec AudioEncoder.pcm16bits) dans un WAV valide.
+Uint8List pcm16ToWav(Uint8List pcm, int sampleRate, int numChannels) {
+  final numFrames = pcm.length ~/ (2 * numChannels);
+  final channels = List<Float32List>.generate(
+    numChannels,
+    (c) => Float32List(numFrames),
+  );
+  final view = ByteData.sublistView(pcm);
+  for (var i = 0; i < numFrames; i++) {
+    for (var c = 0; c < numChannels; c++) {
+      channels[c][i] = view.getInt16((i * numChannels + c) * 2, Endian.little) / 0x8000;
+    }
+  }
+  return encodeWav(channels, sampleRate);
+}
+
 class WavData {
   final int sampleRate;
   final int numChannels;

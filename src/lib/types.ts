@@ -73,13 +73,30 @@ export type Task = {
   track?: { title: string } | null;
 };
 
+export type EventKind = "rehearsal" | "concert" | "jam" | "other";
+
+export const EVENT_KIND_LABELS: Record<EventKind, string> = {
+  rehearsal: "Répète",
+  concert: "Concert",
+  jam: "Jam",
+  other: "Autre",
+};
+
+export type Attendee = {
+  member_id: string;
+  status: "pending" | "yes" | "no" | "maybe";
+  member?: { name: string } | null;
+};
+
 export type Rehearsal = {
   id: string;
   title: string | null;
   starts_at: string;
   place: string | null;
   notes: string | null;
+  kind: EventKind;
   created_at: string;
+  attendees?: Attendee[];
 };
 
 export type Event = {
@@ -89,8 +106,10 @@ export type Event = {
   place: string | null;
   setlist_id: string | null;
   notes: string | null;
+  kind: EventKind;
   created_at: string;
   setlist?: { name: string } | null;
+  attendees?: Attendee[];
 };
 
 export type TrackStatus = {

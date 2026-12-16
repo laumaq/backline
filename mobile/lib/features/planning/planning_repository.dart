@@ -8,18 +8,34 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/supabase.dart';
 
+class Attendee {
+  final String memberId;
+  final String memberName;
+  final String status;
+  const Attendee({required this.memberId, required this.memberName, required this.status});
+  factory Attendee.fromJson(Map<String, dynamic> j) => Attendee(
+    memberId: j['member_id'] as String,
+    memberName: (j['member'] as Map?)?['name'] as String? ?? '?',
+    status: j['status'] as String,
+  );
+}
+
 class Rehearsal {
   final String id;
   final String? title;
   final String startsAt;
   final String? place;
   final String? notes;
+  final String kind;
+  final List<Attendee> attendees;
   const Rehearsal({
     required this.id,
     this.title,
     required this.startsAt,
     this.place,
     this.notes,
+    this.kind = 'rehearsal',
+    this.attendees = const [],
   });
   factory Rehearsal.fromJson(Map<String, dynamic> j) => Rehearsal(
     id: j['id'] as String,
@@ -27,6 +43,10 @@ class Rehearsal {
     startsAt: j['starts_at'] as String,
     place: j['place'] as String?,
     notes: j['notes'] as String?,
+    kind: (j['kind'] as String?) ?? 'rehearsal',
+    attendees: ((j['attendees'] as List?) ?? [])
+        .map((a) => Attendee.fromJson(a as Map<String, dynamic>))
+        .toList(),
   );
 }
 
@@ -38,6 +58,8 @@ class PlanningEvent {
   final String? setlistId;
   final String? setlistName;
   final String? notes;
+  final String kind;
+  final List<Attendee> attendees;
   const PlanningEvent({
     required this.id,
     required this.name,
@@ -46,6 +68,8 @@ class PlanningEvent {
     this.setlistId,
     this.setlistName,
     this.notes,
+    this.kind = 'concert',
+    this.attendees = const [],
   });
   factory PlanningEvent.fromJson(Map<String, dynamic> j) => PlanningEvent(
     id: j['id'] as String,
@@ -55,6 +79,10 @@ class PlanningEvent {
     setlistId: j['setlist_id'] as String?,
     setlistName: (j['setlist'] as Map?)?['name'] as String?,
     notes: j['notes'] as String?,
+    kind: (j['kind'] as String?) ?? 'concert',
+    attendees: ((j['attendees'] as List?) ?? [])
+        .map((a) => Attendee.fromJson(a as Map<String, dynamic>))
+        .toList(),
   );
 }
 
@@ -62,7 +90,7 @@ class PlanningRepository {
   Future<List<Rehearsal>> fetchRehearsals() async {
     final rows = await supabase
         .from('rehearsals')
-        .select('id, title, starts_at, place, notes')
+        .select('id, title, starts_at, place, notes, kind, attendees:rehearsal_attendees(member_id, status, member:members!rehearsal_attendees_member_id_fkey(name))')
         .order('starts_at', ascending: true);
     return (rows as List)
         .map((r) => Rehearsal.fromJson(r as Map<String, dynamic>))
@@ -73,7 +101,7 @@ class PlanningRepository {
     final rows = await supabase
         .from('events')
         .select(
-          'id, name, starts_at, place, setlist_id, notes, '
+          'id, name, starts_at, place, setlist_id, notes, kind, attendees:event_attendees(member_id, status, member:members!event_attendees_member_id_fkey(name)), '
           'setlist:setlists!events_setlist_id_fkey(name)',
         )
         .order('starts_at', ascending: true);
@@ -91,10 +119,11 @@ class PlanningRepository {
     late RealtimeChannel channel;
     controller.onListen = () async {
       controller.add(await fetcher());
-      channel = supabase.channel('planning-$table').on(
-        'postgres_changes',
-        PostgresChangeFilter(event: '*', schema: 'public', table: table),
-        (_) async {
+      channel = supabase.channel('planning-$table').onPostgresChanges(
+        event: PostgresChangeEvent.all,
+        schema: 'public',
+        table: table,
+        callback: (_) async {
           if (!controller.isClosed) controller.add(await fetcher());
         },
       ).subscribe();
@@ -108,11 +137,13 @@ class PlanningRepository {
     required DateTime startsAt,
     String? place,
     String? notes,
+    String kind = 'rehearsal',
   }) => supabase.from('rehearsals').insert({
     'title': title,
     'starts_at': startsAt.toIso8601String(),
     'place': place,
     'notes': notes,
+    'kind': kind,
   });
 
   Future<void> addEvent({
@@ -121,13 +152,36 @@ class PlanningRepository {
     String? place,
     String? setlistId,
     String? notes,
+    String kind = 'concert',
   }) => supabase.from('events').insert({
     'name': name,
     'starts_at': startsAt.toIso8601String(),
     'place': place,
     'setlist_id': setlistId,
     'notes': notes,
+    'kind': kind,
   });
+
+  Future<void> setMyAttendance({
+    required String memberId,
+    String? rehearsalId,
+    String? eventId,
+    required String status,
+  }) async {
+    if (rehearsalId != null) {
+      await supabase.from('rehearsal_attendees').upsert({
+        'rehearsal_id': rehearsalId,
+        'member_id': memberId,
+        'status': status,
+      }, onConflict: 'rehearsal_id, member_id');
+    } else if (eventId != null) {
+      await supabase.from('event_attendees').upsert({
+        'event_id': eventId,
+        'member_id': memberId,
+        'status': status,
+      }, onConflict: 'event_id, member_id');
+    }
+  }
 
   Future<void> removeRehearsal(String id) =>
       supabase.from('rehearsals').delete().eq('id', id);

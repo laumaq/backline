@@ -57,6 +57,15 @@ class _TracksListScreenState extends ConsumerState<TracksListScreen> {
             onSelected: (v) => context.push('/$v'),
             itemBuilder: (context) => const [
               PopupMenuItem(
+                value: 'chat',
+                child: ListTile(
+                  leading: Icon(Icons.forum),
+                  title: Text('Chat'),
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                ),
+              ),
+              PopupMenuItem(
                 value: 'setlists',
                 child: ListTile(
                   leading: Icon(Icons.playlist_play),

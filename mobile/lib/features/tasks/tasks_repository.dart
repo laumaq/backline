@@ -77,10 +77,11 @@ class TasksRepository {
     late RealtimeChannel channel;
     controller.onListen = () async {
       controller.add(await fetch());
-      channel = supabase.channel('tasks').on(
-        'postgres_changes',
-        PostgresChangeFilter(event: '*', schema: 'public', table: 'tasks'),
-        (_) async {
+      channel = supabase.channel('tasks').onPostgresChanges(
+        event: PostgresChangeEvent.all,
+        schema: 'public',
+        table: 'tasks',
+        callback: (_) async {
           if (!controller.isClosed) controller.add(await fetch());
         },
       ).subscribe();

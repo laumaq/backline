@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import 'features/auth/auth_gate.dart';
+import 'features/chat/chat_screen.dart';
 import 'features/edit/edit_screen.dart';
+import 'features/mix/mix_screen.dart';
 import 'features/planning/planning_screen.dart';
 import 'features/record/record_screen.dart';
 import 'features/tasks/tasks_screen.dart';
@@ -54,6 +56,22 @@ class App extends StatelessWidget {
           path: '/edit',
           builder: (context, state) =>
               EditScreen(baseId: state.uri.queryParameters['base']),
+        ),
+        GoRoute(
+          path: '/chat',
+          builder: (context, state) => const ChatScreen(channel: 'general'),
+        ),
+        GoRoute(
+          path: '/chat/track/:id',
+          builder: (context, state) => ChatScreen(
+            channel: 'track:${state.pathParameters['id']}',
+            title: 'Chat · morceau',
+          ),
+        ),
+        GoRoute(
+          path: '/mix/:projectId',
+          builder: (context, state) =>
+              MixScreen(projectId: state.pathParameters['projectId']!),
         ),
       ],
     );
