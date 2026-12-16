@@ -1,0 +1,99 @@
+// ---------------------------------------------------------------------------
+// Chat du groupe : canal 'general' ou 'track:<id>' (par morceau), realtime.
+// ---------------------------------------------------------------------------
+
+import 'dart:async';
+
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../../core/supabase.dart';
+
+class ChatMessage {
+  final String id;
+  final String channel;
+  final String? body;
+  final String? trackId;
+  final String authorName;
+  final String createdAt;
+  const ChatMessage({
+    required this.id,
+    required this.channel,
+    this.body,
+    this.trackId,
+    required this.authorName,
+    required this.createdAt,
+  });
+  factory ChatMessage.fromJson(Map<String, dynamic> j) => ChatMessage(
+    id: j['id'] as String,
+    channel: j['channel'] as String,
+    body: j['body'] as String?,
+    trackId: j['track_id'] as String?,
+    authorName: (j['author'] as Map?)?['name'] as String? ?? '?',
+    createdAt: j['created_at'] as String,
+  );
+}
+
+class ChatRepository {
+  Future<List<ChatMessage>> fetch(String channel) async {
+    final rows = await supabase
+        .from('chat_messages')
+        .select(
+          'id, channel, body, track_id, created_at, '
+          'author:members!chat_messages_author_id_fkey(name)',
+        )
+        .eq('channel', channel)
+        .order('created_at', ascending: true)
+        .limit(500);
+    return (rows as List)
+        .map((r) => ChatMessage.fromJson(r as Map<String, dynamic>))
+        .toList();
+  }
+
+  Stream<List<ChatMessage>> watch(String channel) {
+    final controller = StreamController<List<ChatMessage>>();
+    late RealtimeChannel ch;
+    controller.onListen = () async {
+      controller.add(await fetch(channel));
+      ch = supabase
+          .channel('chat-$channel')
+          .onPostgresChanges(
+            event: PostgresChangeEvent.all,
+            schema: 'public',
+            table: 'chat_messages',
+            filter: PostgresChangeFilter(
+              type: PostgresChangeFilterType.eq,
+              column: 'channel',
+              value: channel,
+            ),
+            callback: (_) async {
+              if (!controller.isClosed) controller.add(await fetch(channel));
+            },
+          )
+          .subscribe();
+    };
+    controller.onCancel = () => supabase.removeChannel(ch);
+    return controller.stream;
+  }
+
+  Future<void> send({
+    required String channel,
+    required String authorId,
+    String? body,
+    String? trackId,
+  }) =>
+      supabase.from('chat_messages').insert({
+        'channel': channel,
+        'author_id': authorId,
+        'body': body,
+        'track_id': trackId,
+      });
+
+  /// Marque le canal comme lu pour un membre (badge « non lus »).
+  Future<void> markRead(String channel, String memberId) => supabase
+      .from('chat_reads')
+      .upsert({
+        'member_id': memberId,
+        'channel': channel,
+        'last_read_at': DateTime.now().toIso8601String(),
+      }, onConflict: 'member_id, channel');
+}

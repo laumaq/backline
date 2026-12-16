@@ -4,6 +4,7 @@
 // sous-version de l'enregistrement source.
 
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:collection/collection.dart';
 import 'package:ffmpeg_kit_flutter_new/ffmpeg_kit.dart';

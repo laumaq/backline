@@ -179,4 +179,26 @@ void main() {
     expect(r.startSec, closeTo(5, 1e-9));
     expect(r.endSec, closeTo(11, 1e-9));
   });
+
+  test('pcm16ToWav encapsule du PCM brut en WAV valide', () {
+    // 4 échantillons mono 16 bits : 0, +max, -max, 0
+    final pcm = Uint8List(8);
+    final pv = ByteData.sublistView(pcm);
+    pv.setInt16(0, 0, Endian.little);
+    pv.setInt16(2, 0x7fff, Endian.little);
+    pv.setInt16(4, -0x8000, Endian.little);
+    pv.setInt16(6, 0, Endian.little);
+
+    expect(isWav(pcm), isFalse);
+    final wav = pcm16ToWav(pcm, 44100, 1);
+    expect(isWav(wav), isTrue);
+    expect(wav.length, 44 + 8);
+
+    final back = decodeWav(wav);
+    expect(back.sampleRate, 44100);
+    expect(back.numChannels, 1);
+    expect(back.frameCount, 4);
+    expect(back.channels[0][1], closeTo(1.0, 1e-3));
+    expect(back.channels[0][2], closeTo(-1.0, 1e-3));
+  });
 }

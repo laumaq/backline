@@ -13,6 +13,7 @@ import 'package:share_plus/share_plus.dart';
 import '../../core/format.dart';
 import '../tracks/tracks_list_screen.dart';
 import 'setlists_repository.dart';
+import 'setlists_screen.dart';
 
 final setlistItemsProvider = FutureProvider.family<List<SetlistItem>, String>(
   (ref, setlistId) => SetlistsRepository().fetchItems(setlistId),

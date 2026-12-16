@@ -21,6 +21,9 @@ export default function Nav() {
         <Link href="/planning" className={link}>
           Planning
         </Link>
+        <Link href="/chat" className={link}>
+          Chat
+        </Link>
         <Link href="/record" className={link}>
           Enregistrer
         </Link>

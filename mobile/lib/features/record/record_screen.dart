@@ -14,6 +14,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
+import '../../core/audio_edit.dart';
 import '../../core/format.dart';
 import '../../core/track_upload.dart';
 import '../tracks/tracks_list_screen.dart';
@@ -107,12 +108,25 @@ class _RecordScreenState extends ConsumerState<RecordScreen> {
     await FlutterForegroundTask.stopService();
     await WakelockPlus.disable();
     if (!mounted) return;
+    // Le plugin `record` écrit du PCM 16 bits BRUT (sans en-tête RIFF) :
+    // on ré-encapsule en WAV valide avant lecture/upload.
+    String? fixedPath;
+    if (path != null) {
+      final file = File(path);
+      final bytes = await file.readAsBytes();
+      if (!isWav(bytes)) {
+        const sampleRate = 44100, numChannels = 1;
+        fixedPath = path;
+        await file.writeAsBytes(pcm16ToWav(bytes, sampleRate, numChannels));
+      }
+    }
+    final effectivePath = fixedPath ?? path;
     setState(() {
       _recording = false;
-      _filePath = path;
+      _filePath = effectivePath;
     });
-    if (path != null) {
-      await _previewPlayer.setFilePath(path);
+    if (effectivePath != null) {
+      await _previewPlayer.setFilePath(effectivePath);
       final d = _previewPlayer.duration;
       if (mounted) setState(() => _duration = d?.inMilliseconds.toDouble() ?? 0);
     }
@@ -152,12 +166,12 @@ class _RecordScreenState extends ConsumerState<RecordScreen> {
   @override
   Widget build(BuildContext context) {
     final tracks = ref.watch(tracksProvider);
-    final titles = tracks.valueOrNull
+    final titles = (tracks.valueOrNull
             ?.map((t) => t.title)
             .toSet()
             .toList()
-          ?..sort()
-        ?? <String>[];
+          ?..sort()) ??
+        <String>[];
 
     return Scaffold(
       appBar: AppBar(title: const Text('Enregistrer un morceau')),

@@ -118,19 +118,16 @@ class CommentsRepository {
     late RealtimeChannel channel;
     controller.onListen = () async {
       controller.add(await fetch(trackId));
-      channel = supabase.channel('comments-$trackId').on(
-        'postgres_changes',
-        PostgresChangeFilter(
-          event: '*',
-          schema: 'public',
-          table: 'comments',
-          filter: PostgresChangeFilter(
-            type: PostgresChangeFilterType.eq,
-            column: 'track_id',
-            value: trackId,
-          ),
+      channel = supabase.channel('comments-$trackId').onPostgresChanges(
+        event: PostgresChangeEvent.all,
+        schema: 'public',
+        table: 'comments',
+        filter: PostgresChangeFilter(
+          type: PostgresChangeFilterType.eq,
+          column: 'track_id',
+          value: trackId,
         ),
-        (_) async {
+        callback: (_) async {
           if (!controller.isClosed) controller.add(await fetch(trackId));
         },
       ).subscribe();
