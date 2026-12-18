@@ -18,14 +18,18 @@ Backline est **open source (AGPL-3.0)** et proposera un hébergement cloud :
 une offre gratuite (self-host ou cloud limité) et une offre Pro payante par
 groupe. Le code reste librement réutilisable selon les termes de la licence.
 
-## Self-host (aperçu)
+## Self-host
+
+Stack complète en une commande (Supabase self-hosted + app web) :
 
 ```bash
-docker compose up -d   # Postgres + Supabase self-hosted + app web
+cp .env.example .env && ./scripts/generate-keys.sh >> .env
+docker compose up -d     # app sur http://localhost:3000, API sur :8000
 ```
 
-Voir `supabase/schema.sql` pour le schéma complet (idempotent) et
-`docs/APP_FLUTTER.md` pour le plan de l'app mobile.
+Guide détaillé (backups, Studio, TLS, mises à jour) : [docs/SELF-HOST.md](docs/SELF-HOST.md).
+Le schéma complet (idempotent) est dans `supabase/schema.sql`, le plan de l'app
+mobile dans `docs/APP_FLUTTER.md`.
 
 ## Développement
 

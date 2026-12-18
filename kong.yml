@@ -1,0 +1,70 @@
+# Kong (API gateway) — config déclarative des routes Supabase.
+_format_version: "2.1"
+_transform: true
+
+services:
+  - name: auth
+    url: http://gotrue:9999/
+    routes:
+      - name: auth
+        paths: [/auth]
+    plugins:
+      - name: cors
+  - name: rest
+    url: http://rest:3000/
+    routes:
+      - name: rest
+        paths: [/rest]
+        strip_path: true
+    plugins:
+      - name: cors
+      - name: key-auth
+        config:
+          hide_credentials: false
+      - name: acl
+        config:
+          hide_groups_header: true
+          allow: [anon, authenticated]
+  - name: realtime
+    url: http://realtime:4000/socket/
+    routes:
+      - name: realtime
+        paths: [/realtime]
+        strip_path: true
+    plugins:
+      - name: cors
+      - name: key-auth
+        config:
+          hide_credentials: false
+      - name: acl
+        config:
+          hide_groups_header: true
+          allow: [anon, authenticated]
+  - name: storage
+    url: http://storage:5000/
+    routes:
+      - name: storage
+        paths: [/storage]
+        strip_path: true
+    plugins:
+      - name: cors
+      - name: key-auth
+        config:
+          hide_credentials: false
+      - name: acl
+        config:
+          hide_groups_header: true
+          allow: [anon, authenticated]
+  - name: meta
+    url: http://meta:8080/
+    routes:
+      - name: meta
+        paths: [/meta]
+    plugins:
+      - name: key-auth
+        config:
+          hide_credentials: true
+      - name: acl
+        config:
+          hide_groups_header: true
+          allow: [service_role]
