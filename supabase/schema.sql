@@ -1,4 +1,4 @@
--- Schéma complémentaire pour le portail interne (à exécuter dans Supabase SQL editor).
+-- Schéma complémentaire (à exécuter dans le Supabase SQL editor).
 -- Idempotent : safe à rejouer.
 
 -- ---------------------------------------------------------------------------
@@ -301,3 +301,131 @@ alter table rehearsals add column if not exists recurrence text
 alter table rehearsals add column if not exists recurrence_until date;
 alter table rehearsals add column if not exists recurrence_count integer;
 create index if not exists rehearsals_series_idx on rehearsals (series_id);
+
+-- ---------------------------------------------------------------------------
+-- Sondages de disponibilité (« doodle ») rattachés à une répétition ou un
+-- événement : une question, un vote par membre (yes/no/maybe).
+-- ---------------------------------------------------------------------------
+create table if not exists availability_polls (
+  id uuid primary key default gen_random_uuid(),
+  rehearsal_id uuid references rehearsals(id) on delete cascade,
+  event_id uuid references events(id) on delete cascade,
+  question text not null,
+  created_by uuid references members(id) on delete set null,
+  closes_at timestamptz,
+  created_at timestamptz not null default now(),
+  check ((rehearsal_id is not null) <> (event_id is not null))
+);
+create index if not exists availability_polls_rehearsal_idx on availability_polls (rehearsal_id);
+create index if not exists availability_polls_event_idx on availability_polls (event_id);
+alter table availability_polls enable row level security;
+drop policy if exists "availability_polls anon all" on availability_polls;
+create policy "availability_polls anon all" on availability_polls for all to anon using (true) with check (true);
+drop policy if exists "availability_polls auth all" on availability_polls;
+create policy "availability_polls auth all" on availability_polls for all to authenticated using (true) with check (true);
+
+create table if not exists poll_votes (
+  id uuid primary key default gen_random_uuid(),
+  poll_id uuid not null references availability_polls(id) on delete cascade,
+  member_id uuid not null references members(id) on delete cascade,
+  choice text not null check (choice in ('yes', 'no', 'maybe')),
+  updated_at timestamptz not null default now(),
+  unique (poll_id, member_id)
+);
+create index if not exists poll_votes_poll_idx on poll_votes (poll_id);
+alter table poll_votes enable row level security;
+drop policy if exists "poll_votes anon all" on poll_votes;
+create policy "poll_votes anon all" on poll_votes for all to anon using (true) with check (true);
+drop policy if exists "poll_votes auth all" on poll_votes;
+create policy "poll_votes auth all" on poll_votes for all to authenticated using (true) with check (true);
+
+-- ---------------------------------------------------------------------------
+-- Notifications : préférences par membre (mode de réception + types voulus)
+-- et boîte de réception in-app. Le mode ne pilote pour l'instant que
+-- l'agrégation prévue (edge function de digest) ; le filtrage par type est
+-- appliqué dès la création de la notification.
+--   mode : 'immediate' (lourd, push/email immédiat) | 'hourly' (récap
+--          horaire) | 'daily' (léger, récap quotidien)
+-- ---------------------------------------------------------------------------
+create table if not exists notification_prefs (
+  member_id uuid primary key references members(id) on delete cascade,
+  mode text not null default 'immediate'
+    check (mode in ('immediate', 'hourly', 'daily')),
+  on_comment boolean not null default true,
+  on_task boolean not null default true,
+  on_event boolean not null default true,
+  on_poll boolean not null default true,
+  on_chat boolean not null default true,
+  updated_at timestamptz not null default now()
+);
+alter table notification_prefs enable row level security;
+drop policy if exists "notification_prefs anon all" on notification_prefs;
+create policy "notification_prefs anon all" on notification_prefs for all to anon using (true) with check (true);
+drop policy if exists "notification_prefs auth all" on notification_prefs;
+create policy "notification_prefs auth all" on notification_prefs for all to authenticated using (true) with check (true);
+
+create table if not exists notifications (
+  id uuid primary key default gen_random_uuid(),
+  member_id uuid not null references members(id) on delete cascade,
+  type text not null
+    check (type in ('comment', 'task', 'event', 'poll', 'chat')),
+  title text not null,
+  body text,
+  link text,
+  actor_id uuid references members(id) on delete set null,
+  read_at timestamptz,
+  created_at timestamptz not null default now()
+);
+create index if not exists notifications_member_idx on notifications (member_id, created_at desc);
+alter table notifications enable row level security;
+drop policy if exists "notifications anon all" on notifications;
+create policy "notifications anon all" on notifications for all to anon using (true) with check (true);
+drop policy if exists "notifications auth all" on notifications;
+create policy "notifications auth all" on notifications for all to authenticated using (true) with check (true);
+
+-- ---------------------------------------------------------------------------
+-- Partitions (PDF/images) : rattachables à un morceau (track_id) ou seules
+-- (track_id null = partition sans audio). Étiquetables (tags).
+-- Fichiers dans le bucket storage "partitions".
+-- ---------------------------------------------------------------------------
+create table if not exists partitions (
+  id uuid primary key default gen_random_uuid(),
+  track_id uuid references tracks(id) on delete cascade, -- null = sans audio
+  title text not null,
+  file_url text not null,
+  tags text[] not null default '{}',
+  uploaded_by uuid references members(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+create index if not exists partitions_track_idx on partitions (track_id);
+alter table partitions enable row level security;
+drop policy if exists "partitions anon all" on partitions;
+create policy "partitions anon all" on partitions for all to anon using (true) with check (true);
+drop policy if exists "partitions auth all" on partitions;
+create policy "partitions auth all" on partitions for all to authenticated using (true) with check (true);
+
+-- Bucket privé pour les partitions (URLs signées côté client, comme "tracks").
+-- NB : insert dans storage.buckets autorisé pour le rôle postgres.
+insert into storage.buckets (id, name, public)
+values ('partitions', 'partitions', false)
+on conflict (id) do nothing;
+-- NE PAS toucher à storage.objects ici : le rôle postgres n'en est pas
+-- propriétaire (erreur 42501). Les policies du bucket se créent dans le
+-- dashboard Supabase (Storage > partitions > Policies) si besoin — en
+-- pratique les URLs signées (createSignedUrl / createSignedUploadUrl)
+-- passent par le rôle service et n'en ont pas besoin.
+
+-- ---------------------------------------------------------------------------
+-- Mix M2 : EQ 3 bandes + passe-haut par piste de mix (params en JSON :
+-- {lowDb, midDb, highDb, highPassHz}). Une ligne par mix_tracks.
+-- ---------------------------------------------------------------------------
+create table if not exists mix_fx (
+  track_id uuid primary key references mix_tracks(id) on delete cascade,
+  params jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now()
+);
+alter table mix_fx enable row level security;
+drop policy if exists "mix_fx anon all" on mix_fx;
+create policy "mix_fx anon all" on mix_fx for all to anon using (true) with check (true);
+drop policy if exists "mix_fx auth all" on mix_fx;
+create policy "mix_fx auth all" on mix_fx for all to authenticated using (true) with check (true);

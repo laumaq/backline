@@ -38,10 +38,10 @@ export function buildIcs(ev: IcsEventInput): string {
   const lines = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
-    "PRODID:-//BSA-portail//Planning//FR",
+    "PRODID:-//Backline//Planning//FR",
     "CALSCALE:GREGORIAN",
     "BEGIN:VEVENT",
-    `UID:${ev.uid}@bsa-portail`,
+    `UID:${ev.uid}@backline`,
     `DTSTAMP:${now}`,
     `DTSTART:${icsDate(ev.startsAt)}`,
     `DTEND:${icsDate(end)}`,

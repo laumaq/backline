@@ -6,9 +6,12 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { supabase, trackSignedUrl, loadIdentity, saveIdentity, subscribeIdentity } from "@/lib/supabase";
+import { partitionSignedUrl } from "@/lib/partitionUpload";
+import { useI18n } from "@/lib/i18n";
+import { notify } from "@/lib/notify";
 import { fmt, fmtCs, frDate, frDateTime, tsToSec } from "@/lib/format";
 import { detectTempo, fmtMeasure, measureRangeToSeconds } from "@/lib/tempo";
-import { CommentRow, Member, CommentType, Track, TrackSection, TRACK_STATUSES } from "@/lib/types";
+import { CommentRow, Member, CommentType, Partition, Track, TrackSection, TRACK_STATUSES } from "@/lib/types";
 import {
   sectionColorForRange,
   SECTION_COLORS,
@@ -22,7 +25,7 @@ type SortMode = "date" | "time";
 type AxisMode = "sec" | "measure";
 type WS = import("wavesurfer.js").default;
 
-const SEEK_KEY = (id: string) => `bsa.seek:${id}`;
+const SEEK_KEY = (id: string) => `backline.seek:${id}`;
 // Zoom façon Audacity : jusqu'à la précision échantillon (~44100 px/s à 44,1 kHz)
 const ZOOM_MIN = 5;
 const ZOOM_MAX = 100000;
@@ -35,7 +38,9 @@ export default function TrackPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
 
+  const { t } = useI18n();
   const [track, setTrack] = useState<Track | null>(null);
+  const [partitions, setPartitions] = useState<Partition[]>([]);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const [comments, setComments] = useState<CommentRow[]>([]);
   const [members, setMembers] = useState<Member[]>([]);
@@ -63,6 +68,7 @@ export default function TrackPage() {
   const [formError, setFormError] = useState<string | null>(null);
 
   const [versions, setVersions] = useState<{ id: string; recording_date: string; version_label: string | null }[]>([]);
+  const [mixProjects, setMixProjects] = useState<{ id: string; name: string }[]>([]);
   const [filter, setFilter] = useState<Filter>("all");
   const [sortMode, setSortMode] = useState<SortMode>("date");
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -128,6 +134,18 @@ export default function TrackPage() {
       if (cancelled) return;
       setMembers((ms as Member[]) || []);
       setTypes((ts as CommentType[]) || []);
+      const { data: ps } = await supabase
+        .from("partitions")
+        .select("*")
+        .eq("track_id", id)
+        .order("created_at", { ascending: false });
+      if (!cancelled) setPartitions((ps as Partition[]) || []);
+      const { data: mxs } = await supabase
+        .from("mix_projects")
+        .select("id, name, created_at")
+        .eq("track_id", id)
+        .order("created_at", { ascending: false });
+      if (!cancelled) setMixProjects((mxs as { id: string; name: string }[]) || []);
     })();
     return () => {
       cancelled = true;
@@ -530,6 +548,12 @@ export default function TrackPage() {
       setBusy(false);
       return;
     }
+    notify(
+      "comment",
+      `Nouveau commentaire sur « ${track?.title ?? "morceau"} »`,
+      draft.trim().slice(0, 140),
+      `/tracks/${id}`
+    ).catch(() => {});
 
     for (const t of draftTypes) {
       const { error: e1 } = await supabase
@@ -707,6 +731,17 @@ export default function TrackPage() {
     setTimeout(() => textareaRef.current?.focus(), 0);
   };
 
+  const newMixProject = async () => {
+    const me = loadIdentity();
+    const name = `Mix ${new Date().toISOString().substring(0, 16).replace("T", " ")}`;
+    const { data, error } = await supabase
+      .from("mix_projects")
+      .insert({ track_id: id, name, author_id: me || null })
+      .select("id")
+      .single();
+    if (!error && data) router.push(`/mix/${data.id}`);
+  };
+
   const saveMeta = async () => {
     if (!track) return;
     const bpm = tempoDraft.trim() ? Number(tempoDraft) : null;
@@ -880,6 +915,49 @@ export default function TrackPage() {
         Enregistré le {frDate(track.recording_date)}
         {track.version_label ? ` · ${track.version_label}` : ""}
       </p>
+
+      {/* Partitions liées à ce morceau */}
+      <section className="rounded-lg border p-3 space-y-2 dark:border-zinc-800">
+        <div className="flex items-center gap-2">
+          <h2 className="text-sm font-semibold">📄 {t("partitions.title")}</h2>
+          <Link
+            href={`/partitions?track=${id}`}
+            className="ml-auto text-xs text-blue-600 hover:underline"
+          >
+            {t("partitions.allTracks")} →
+          </Link>
+        </div>
+        {partitions.length === 0 ? (
+          <p className="text-xs text-zinc-500">
+            <Link href={`/partitions?track=${id}`} className="text-blue-600 hover:underline">
+              {t("partitions.titlePh")}
+            </Link>
+          </p>
+        ) : (
+          <ul className="space-y-1">
+            {partitions.map((p) => (
+              <li key={p.id} className="flex items-center gap-2 text-sm">
+                <button
+                  onClick={async () =>
+                    window.open(await partitionSignedUrl(p.file_url), "_blank")
+                  }
+                  className="text-blue-600 hover:underline"
+                >
+                  📄 {p.title}
+                </button>
+                {(p.tags ?? []).map((tag) => (
+                  <span
+                    key={tag}
+                    className="rounded bg-indigo-100 px-1.5 py-0.5 text-xs text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200"
+                  >
+                    #{tag}
+                  </span>
+                ))}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
       {/* Métriques musicales : tempo, départ, mesures */}
       <div className="flex flex-wrap items-end gap-2 rounded-lg border p-3 text-sm dark:border-zinc-800">
@@ -1204,6 +1282,30 @@ export default function TrackPage() {
         >
           ✂️ Remplacer une section…
         </Link>
+        <div className="flex items-center gap-2">
+          <details className="relative">
+            <summary className="rounded border px-4 py-2 text-sm cursor-pointer hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800 list-none">
+              🎚 {t("mix.projects")} ({mixProjects.length})
+            </summary>
+            <div className="absolute z-10 mt-1 rounded border bg-white shadow p-2 space-y-1 min-w-56 dark:bg-zinc-900 dark:border-zinc-700">
+              {mixProjects.map((p) => (
+                <Link
+                  key={p.id}
+                  href={`/mix/${p.id}`}
+                  className="block px-2 py-1 text-sm rounded hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                >
+                  🎚 {p.name}
+                </Link>
+              ))}
+              <button
+                onClick={newMixProject}
+                className="block w-full text-left px-2 py-1 text-sm rounded text-blue-600 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+              >
+                {t("mix.newProject")}
+              </button>
+            </div>
+          </details>
+        </div>
       </div>
 
       {/* Sélection identité (persistée) */}

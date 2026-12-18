@@ -16,7 +16,9 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../../core/audio_edit.dart';
 import '../../core/format.dart';
+import '../../core/theme/app_colors.dart';
 import '../../core/track_upload.dart';
+import '../../core/widgets/states.dart';
 import '../tracks/tracks_list_screen.dart';
 
 const _statuses = [
@@ -178,50 +180,118 @@ class _RecordScreenState extends ConsumerState<RecordScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          Row(
-            children: [
-              if (!_recording && _filePath == null)
-                FilledButton.icon(
-                  onPressed: _busy ? null : _start,
-                  icon: const Icon(Icons.fiber_manual_record),
-                  label: const Text('Démarrer'),
-                  style: FilledButton.styleFrom(backgroundColor: Colors.red),
-                ),
-              if (_recording) ...[
-                FilledButton.icon(
-                  onPressed: _stop,
-                  icon: const Icon(Icons.stop),
-                  label: const Text('Arrêter'),
-                ),
-                const SizedBox(width: 12),
-                Text(fmtDuration(_elapsed.toDouble()),
-                    style: const TextStyle(
-                        fontSize: 18, fontFeatures: [FontFeature.tabularFigures()])),
-                const SizedBox(width: 8),
-                const Icon(Icons.circle, color: Colors.red, size: 12),
+          Center(
+            child: Column(
+              children: [
+                if (!_recording && _filePath == null)
+                  GestureDetector(
+                    onTap: _busy ? null : _start,
+                    child: Container(
+                      width: 120,
+                      height: 120,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: RadialGradient(
+                          colors: [
+                            Theme.of(context)
+                                .extension<BacklineTheme>()!
+                                .recordRed,
+                            Theme.of(context)
+                                .extension<BacklineTheme>()!
+                                .recordRed
+                                .withValues(alpha: 0.75),
+                          ],
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Theme.of(context)
+                                .extension<BacklineTheme>()!
+                                .recordRed
+                                .withValues(alpha: 0.35),
+                            blurRadius: 32,
+                            spreadRadius: 4,
+                          ),
+                        ],
+                      ),
+                      child: const Icon(
+                        Icons.fiber_manual_record,
+                        size: 52,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                if (_recording) ...[
+                  Container(
+                    width: 120,
+                    height: 120,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: Theme.of(context)
+                            .extension<BacklineTheme>()!
+                            .recordRed,
+                        width: 3,
+                      ),
+                    ),
+                    child: IconButton(
+                      onPressed: _stop,
+                      icon: const Icon(Icons.stop, size: 44),
+                      color: Theme.of(context).extension<BacklineTheme>()!.recordRed,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.circle,
+                        color: Theme.of(context).extension<BacklineTheme>()!.recordRed,
+                        size: 12,
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        fmtDuration(_elapsed.toDouble()),
+                        style: Theme.of(context).textTheme.displayMedium
+                            ?.copyWith(
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                      ),
+                    ],
+                  ),
+                ],
+                if (!_recording && _filePath != null) ...[
+                  const Icon(Icons.check_circle, color: AppColors.success, size: 40),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Enregistré · ${fmtDuration((_duration ?? 0) / 1000)}',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: 8),
+                  OutlinedButton(
+                    onPressed: () {
+                      setState(() {
+                        _filePath = null;
+                        _duration = null;
+                        _elapsed = 0;
+                      });
+                    },
+                    child: const Text('Refaire un take'),
+                  ),
+                ],
               ],
-              if (!_recording && _filePath != null) ...[
-                Text('Enregistré · ${fmtDuration((_duration ?? 0) / 1000)}'),
-                const SizedBox(width: 8),
-                OutlinedButton(
-                  onPressed: () {
-                    setState(() {
-                      _filePath = null;
-                      _duration = null;
-                      _elapsed = 0;
-                    });
-                  },
-                  child: const Text('Refaire un take'),
-                ),
-              ],
-            ],
+            ),
           ),
-          const SizedBox(height: 4),
-          Text(
-            _recording
-                ? 'Service foreground actif : l’enregistrement continue même écran éteint.'
-                : 'Le micro enregistre directement un nouveau morceau (ou une nouvelle version).',
-            style: Theme.of(context).textTheme.bodySmall,
+          const SizedBox(height: 12),
+          Center(
+            child: Text(
+              _recording
+                  ? 'Service foreground actif : l’enregistrement continue même écran éteint.'
+                  : 'Le micro enregistre directement un nouveau morceau (ou une nouvelle version).',
+              style: Theme.of(context).textTheme.bodySmall,
+              textAlign: TextAlign.center,
+            ),
           ),
           if (_filePath != null) ...[
             const SizedBox(height: 12),
@@ -300,7 +370,7 @@ class _RecordScreenState extends ConsumerState<RecordScreen> {
           ],
           if (_error != null) ...[
             const SizedBox(height: 12),
-            Text(_error!, style: const TextStyle(color: Colors.red)),
+            ErrorBox(message: _error!),
           ],
         ],
       ),

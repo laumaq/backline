@@ -1,36 +1,41 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Backline
 
-## Getting Started
+**Backline** est un outil de gestion de groupe de musique : bibliothèque de
+morceaux avec versions et commentaires ancrés dans l'audio, setlists,
+planning (répétitions, concerts, présences), tâches, chat par morceau,
+sondages de disponibilité, partitions et mix multipiste.
 
-First, run the development server:
+- **Web** : Next.js (racine du repo) — lecteur avec waveform zoomable,
+  commentaires ancrés en temps, enregistrement micro, édition de sections.
+- **Mobile** : app Flutter (`mobile/`) — même backend, lecteur global,
+  auth email/mot de passe.
+- **Backend** : Supabase (Postgres + Auth + Storage + Realtime), schéma dans
+  `supabase/schema.sql`.
+
+## Modèle
+
+Backline est **open source (AGPL-3.0)** et proposera un hébergement cloud :
+une offre gratuite (self-host ou cloud limité) et une offre Pro payante par
+groupe. Le code reste librement réutilisable selon les termes de la licence.
+
+## Self-host (aperçu)
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+docker compose up -d   # Postgres + Supabase self-hosted + app web
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Voir `supabase/schema.sql` pour le schéma complet (idempotent) et
+`docs/APP_FLUTTER.md` pour le plan de l'app mobile.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Développement
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+npm install
+npm run dev     # Next.js sur http://localhost:3000
+npm test        # tests node (tests/)
+npm run lint
+```
 
-## Learn More
+## Licence
 
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+[AGPL-3.0](LICENSE) — © contributeurs de Backline.

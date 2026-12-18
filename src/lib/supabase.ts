@@ -61,14 +61,14 @@ export function trackUrl(fileUrl: string): string {
   return supabase.storage.from("tracks").getPublicUrl(trackPath(fileUrl)).data.publicUrl;
 }
 
-const IDENTITY_KEY = "bsa.identity";
+const IDENTITY_KEY = "backline.identity";
 
 export function loadIdentity(): string {
   if (typeof window === "undefined") return "";
   return window.localStorage.getItem(IDENTITY_KEY) ?? "";
 }
 
-const IDENTITY_EVENT = "bsa:identity";
+const IDENTITY_EVENT = "backline:identity";
 
 export function subscribeIdentity(callback: () => void): () => void {
   if (typeof window === "undefined") return () => {};

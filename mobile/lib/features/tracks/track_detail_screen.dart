@@ -16,8 +16,12 @@ import 'package:path_provider/path_provider.dart';
 import '../../core/audio_edit.dart';
 import '../../core/format.dart';
 import '../../core/peaks.dart';
+import '../../core/local_cache.dart';
 import '../../core/player_service.dart';
 import '../../core/supabase.dart';
+import '../../core/theme/app_colors.dart';
+import '../../core/widgets/states.dart';
+import '../../core/widgets/waveform.dart';
 import '../auth/auth_providers.dart';
 import '../mix/mix_repository.dart';
 import 'comments_repository.dart';
@@ -69,6 +73,7 @@ class _TrackDetailScreenState extends ConsumerState<TrackDetailScreen> {
   String? _commentTypeId;
   String? _replyToId;
   bool _unresolvedOnly = false;
+  late String _selectedId;
 
   Future<void> _openMix(
     BuildContext context,
@@ -112,6 +117,7 @@ class _TrackDetailScreenState extends ConsumerState<TrackDetailScreen> {
   @override
   void initState() {
     super.initState();
+    _selectedId = widget.trackId;
     _loadPeaks();
   }
 
@@ -123,11 +129,16 @@ class _TrackDetailScreenState extends ConsumerState<TrackDetailScreen> {
 
   Future<void> _loadPeaks() async {
     final tracks = ref.read(tracksProvider).valueOrNull ?? [];
-    final track = tracks.where((t) => t.id == widget.trackId).firstOrNull;
+    final track = tracks.where((t) => t.id == _selectedId).firstOrNull;
     if (track == null) return;
     try {
       final pyramid = await loadPeakPyramid(track.fileUrl);
-      if (mounted) setState(() => _pyramid = pyramid);
+      if (mounted && _selectedId == track.id) {
+        setState(() {
+          _pyramid = pyramid;
+          _peaksError = null;
+        });
+      }
     } catch (e) {
       if (mounted) setState(() => _peaksError = e.toString());
     }
@@ -138,9 +149,88 @@ class _TrackDetailScreenState extends ConsumerState<TrackDetailScreen> {
     final pos = player.currentTrackId == widget.trackId
         ? player.position
         : null;
-    final url = await TracksRepository().signedUrl(target.fileUrl);
+    final url = await resolvePlayable(target.fileUrl);
     await player.toggle(url: url, trackId: target.id, title: target.title);
     if (pos != null) await player.seek(pos);
+  }
+
+  /// Édite l'intitulé de version (version_label) et la date d'enregistrement
+  /// de la version affichée.
+  Future<void> _editVersionDialog(
+    BuildContext context,
+    WidgetRef ref,
+    Track track,
+  ) async {
+    final labelController = TextEditingController(text: track.versionLabel ?? '');
+    DateTime date = track.date;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) => AlertDialog(
+          title: const Text('Modifier cette version'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: labelController,
+                autofocus: true,
+                decoration: const InputDecoration(
+                  labelText: 'Intitulé de version (ex. v2.0)',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                onPressed: () async {
+                  final d = await showDatePicker(
+                    context: ctx,
+                    initialDate: date,
+                    firstDate: DateTime(2000),
+                    lastDate: DateTime(2100),
+                  );
+                  if (d != null) setD(() => date = d);
+                },
+                icon: const Icon(Icons.calendar_today),
+                label: Text(frDate(date.toIso8601String().substring(0, 10))),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Annuler'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('OK'),
+            ),
+          ],
+        ),
+      ),
+    );
+    final label = labelController.text.trim();
+    disposeControllerAfterDialog(labelController);
+    if (ok != true) return;
+    final newDate = date.toIso8601String().substring(0, 10);
+    if (label == (track.versionLabel ?? '') && newDate == track.recordingDate) {
+      return;
+    }
+    try {
+      await supabase
+          .from('tracks')
+          .update({
+            'version_label': label.isEmpty ? null : label,
+            'recording_date': newDate,
+          })
+          .eq('id', track.id);
+      ref.invalidate(tracksProvider);
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Modification impossible : $e')),
+        );
+      }
+    }
   }
 
   Future<void> _addComment(Track track, String authorId) async {
@@ -186,7 +276,7 @@ class _TrackDetailScreenState extends ConsumerState<TrackDetailScreen> {
         ],
       ),
     );
-    controller.dispose();
+    disposeControllerAfterDialog(controller);
     if (newContent == null || newContent.isEmpty || newContent == c.content) {
       return;
     }
@@ -205,7 +295,7 @@ class _TrackDetailScreenState extends ConsumerState<TrackDetailScreen> {
           const Scaffold(body: Center(child: CircularProgressIndicator())),
       error: (e, _) => Scaffold(body: Center(child: Text('Erreur : $e'))),
       data: (list) {
-        final track = list.where((t) => t.id == widget.trackId).firstOrNull;
+        final track = list.where((t) => t.id == _selectedId).firstOrNull;
         if (track == null) {
           return const Scaffold(
             body: Center(child: Text('Morceau introuvable.')),
@@ -213,7 +303,7 @@ class _TrackDetailScreenState extends ConsumerState<TrackDetailScreen> {
         }
         final versions = list.where((t) => t.title == track.title).toList()
           ..sort((a, b) => b.date.compareTo(a.date));
-        final url = ref.watch(signedUrlProvider(track.fileUrl));
+        final url = ref.watch(playableUrlProvider(track.fileUrl));
         final isCurrent = player.currentTrackId == track.id;
         final playing = isCurrent && playerState.valueOrNull?.playing == true;
         final pos = isCurrent ? player.position : Duration.zero;
@@ -275,18 +365,24 @@ class _TrackDetailScreenState extends ConsumerState<TrackDetailScreen> {
                           final target = versions
                               .where((x) => x.id == v)
                               .firstOrNull;
-                          if (target != null) _switchVersion(target);
+                          if (target == null) return;
+                          setState(() => _selectedId = target.id);
+                          _loadPeaks();
+                          _switchVersion(target);
                         },
                       ),
                     ),
+                  const SizedBox(width: 4),
+                  IconButton(
+                    tooltip: 'Modifier cette version (intitulé, date)',
+                    onPressed: () => _editVersionDialog(context, ref, track),
+                    icon: const Icon(Icons.edit_note, size: 22),
+                  ),
                   const SizedBox(width: 8),
                   if (track.status != null)
-                    Chip(
-                      label: Text(
-                        statusLabel(track.status),
-                        style: const TextStyle(fontSize: 11),
-                      ),
-                      visualDensity: VisualDensity.compact,
+                    StatusChip(
+                      status: track.status,
+                      label: statusLabel(track.status),
                     ),
                 ],
               ),
@@ -313,18 +409,35 @@ class _TrackDetailScreenState extends ConsumerState<TrackDetailScreen> {
                   children: [
                     Row(
                       children: [
-                        IconButton.filled(
-                          onPressed: () => player.toggle(
-                            url: audioUrl,
-                            trackId: track.id,
-                            title: track.title,
+                        Container(
+                          width: 56,
+                          height: 56,
+                          decoration: const BoxDecoration(
+                            gradient: AppColors.sunGradient,
+                            shape: BoxShape.circle,
                           ),
-                          icon: Icon(playing ? Icons.pause : Icons.play_arrow),
+                          child: IconButton(
+                            onPressed: () => player.toggle(
+                              url: audioUrl,
+                              trackId: track.id,
+                              title: track.title,
+                            ),
+                            icon: Icon(
+                              playing ? Icons.pause : Icons.play_arrow,
+                              size: 30,
+                            ),
+                            color: AppColors.onPrimary,
+                          ),
                         ),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: 12),
                         Text(
                           '${fmt(pos.inMilliseconds / 1000)} / ${fmt(durationSec)}',
-                          style: Theme.of(context).textTheme.bodySmall,
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
                         ),
                       ],
                     ),
@@ -364,12 +477,10 @@ class _TrackDetailScreenState extends ConsumerState<TrackDetailScreen> {
                                       peaks: peaks,
                                       positionSec: pos.inMilliseconds / 1000,
                                       durationSec: durationSec,
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .primary,
-                                      playedColor: Theme.of(context)
-                                          .colorScheme
-                                          .tertiary,
+                                      baseColor: Theme.of(
+                                        context,
+                                      ).colorScheme.onSurface,
+                                      playedGradient: AppColors.sunGradient,
                                     ),
                                   ),
                                 );
@@ -546,7 +657,11 @@ class _TrackDetailScreenState extends ConsumerState<TrackDetailScreen> {
                                       ? Icons.check_circle
                                       : Icons.check_circle_outline,
                                   size: 20,
-                                  color: c.resolved ? Colors.green : null,
+                                  color: c.resolved
+                                      ? Theme.of(
+                                          context,
+                                        ).extension<BacklineTheme>()!.success
+                                      : null,
                                 ),
                                 onPressed: () => CommentsRepository()
                                     .setResolved(c.id, !c.resolved),
@@ -620,44 +735,4 @@ class _TrackDetailScreenState extends ConsumerState<TrackDetailScreen> {
     final frac = (local.dx / constraints.maxWidth).clamp(0.0, 1.0);
     player.seek(Duration(milliseconds: (frac * durationSec * 1000).round()));
   }
-}
-
-/// Waveform : barres centrées verticalement, partie jouée d'une autre couleur.
-class WaveformPainter extends CustomPainter {
-  final Float32List peaks;
-  final double positionSec;
-  final double durationSec;
-  final Color color;
-  final Color playedColor;
-
-  WaveformPainter({
-    required this.peaks,
-    required this.positionSec,
-    required this.durationSec,
-    required this.color,
-    required this.playedColor,
-  });
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (peaks.isEmpty) return;
-    final barW = size.width / peaks.length;
-    final playX = durationSec > 0
-        ? (positionSec / durationSec) * size.width
-        : 0.0;
-    final paint = Paint()..style = PaintingStyle.fill;
-    for (var i = 0; i < peaks.length; i++) {
-      final x = i * barW;
-      final h = (peaks[i] * size.height * 0.92).clamp(1.0, size.height);
-      paint.color = x <= playX ? playedColor : color.withValues(alpha: 0.45);
-      canvas.drawRect(
-        Rect.fromLTWH(x, (size.height - h) / 2, barW.clamp(1.0, 3.0), h),
-        paint,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant WaveformPainter old) =>
-      old.positionSec != positionSec || old.peaks != peaks;
 }

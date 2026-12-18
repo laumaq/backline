@@ -1,7 +1,7 @@
 {
-  "name": "Black Sun Act — Portail",
-  "short_name": "BSA",
-  "description": "Portail interne : versions de morceaux, commentaires et setlists.",
+  "name": "Backline",
+  "short_name": "Backline",
+  "description": "Gestion de groupe de musique : morceaux, commentaires, setlists, planning.",
   "lang": "fr",
   "start_url": "/",
   "scope": "/",

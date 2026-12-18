@@ -3,6 +3,7 @@
 // chaque occurrence : tous les membres présents par défaut, chacun peut
 // signaler son absence, présence visible en lecture. Export .ics, realtime.
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -11,8 +12,14 @@ import 'package:go_router/go_router.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../core/widgets/app_drawer.dart';
+import '../../l10n/app_localizations.dart';
 import '../../core/format.dart';
 import '../../core/ics.dart';
+import '../../core/polls.dart';
+import '../../core/theme/app_colors.dart';
+import '../../core/widgets/cover.dart';
+import '../../core/widgets/states.dart';
 import '../auth/auth_providers.dart';
 import '../setlists/setlists_screen.dart';
 import 'planning_repository.dart';
@@ -48,12 +55,8 @@ Future<void> _shareIcs({
   await Share.shareXFiles([XFile(file.path)], text: summary);
 }
 
-const Map<String, String> _kindLabels = {
-  'rehearsal': 'Répète',
-  'concert': 'Concert',
-  'jam': 'Jam',
-  'other': 'Autre',
-};
+String _kindLabel(BuildContext context, String kind) =>
+    AppLocalizations.of(context).planningKind(kind);
 
 const Map<String, IconData> _kindIcons = {
   'rehearsal': Icons.music_note,
@@ -61,6 +64,16 @@ const Map<String, IconData> _kindIcons = {
   'jam': Icons.celebration,
   'other': Icons.event,
 };
+
+Color _kindColor(String kind, BuildContext context) {
+  final bl = Theme.of(context).extension<BacklineTheme>()!;
+  return switch (kind) {
+    'rehearsal' => AppColors.primary,
+    'concert' => bl.danger,
+    'jam' => AppColors.secondary,
+    _ => bl.muted,
+  };
+}
 
 /// Élément d'agenda unifié (répétition ou événement).
 class _AgendaItem {
@@ -75,6 +88,7 @@ class _AgendaItem {
   final String? seriesId;
   final String? recurrence;
   final List<Attendee> attendees;
+  final List<AvailabilityPoll> polls;
   final bool isEvent;
   const _AgendaItem({
     required this.id,
@@ -88,6 +102,7 @@ class _AgendaItem {
     this.seriesId,
     this.recurrence,
     this.attendees = const [],
+    this.polls = const [],
     required this.isEvent,
   });
 }
@@ -101,7 +116,7 @@ class PlanningScreen extends ConsumerStatefulWidget {
 
 class _PlanningScreenState extends ConsumerState<PlanningScreen> {
   bool _busy = false;
-  bool _showPast = false;
+  late final Stream<void> _pollChanges = PlanningRepository().watchPollChanges();
 
   Future<DateTime?> _pickWhen(DateTime? initial) async {
     final d = await showDatePicker(
@@ -288,9 +303,11 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
                   DropdownButtonFormField<String>(
                     initialValue: kind,
                     decoration: const InputDecoration(labelText: 'Type'),
-                    items: _kindLabels.entries
-                        .where((e) => e.key != 'rehearsal')
-                        .map((e) => DropdownMenuItem(value: e.key, child: Text(e.value)))
+                    items: ['concert', 'jam', 'other']
+                        .map((k) => DropdownMenuItem(
+                              value: k,
+                              child: Text(_kindLabel(context, k)),
+                            ))
                         .toList(),
                     onChanged: (v) {
                       if (v != null) setD(() => kind = v);
@@ -347,61 +364,339 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
   // ------------------------------------------------------------- présence
   Widget _attendanceRow(_AgendaItem item) {
     final me = ref.watch(memberProvider).valueOrNull;
-    final total = ref.watch(membersListProvider).valueOrNull?.length ?? 0;
-    // Par défaut tout le monde est présent : seuls "no"/"maybe" comptent absent.
-    final absent = item.attendees
-        .where((a) => a.status == 'no' || a.status == 'maybe')
-        .length;
-    final present = total - absent;
-    final my = me == null
-        ? 'yes'
-        : item.attendees
-              .where((a) => a.memberId == me.id)
-              .map((a) => a.status)
-              .firstOrNull ?? 'yes';
-    final icons = {
+    final members = ref.watch(membersListProvider).valueOrNull ?? [];
+    final total = members.isNotEmpty ? members.length : item.attendees.length;
+    // Par défaut tout le monde est présent : seuls "no"/"maybe" comptent absents.
+    final byMember = {for (final a in item.attendees) a.memberId: a.status};
+    String nameOf(String memberId) =>
+        members.where((m) => m.id == memberId).map((m) => m.name).firstOrNull ??
+        item.attendees
+            .where((a) => a.memberId == memberId)
+            .map((a) => a.memberName)
+            .firstOrNull ??
+        '…';
+    final statusOf = (String id) => byMember[id] ?? 'yes';
+    final present =
+        total - item.attendees.where((a) => a.status != 'yes').length;
+    final my = me == null ? 'yes' : statusOf(me.id);
+    const icons = {
       'yes': (Icons.check_circle, 'Présent'),
       'maybe': (Icons.help_outline, 'Peut-être'),
       'no': (Icons.cancel_outlined, 'Absent'),
     };
-    return Padding(
-      padding: const EdgeInsets.only(top: 2),
-      child: Row(
-        children: [
-          Text(
+    final statusColor = {
+      'yes': Theme.of(context).extension<BacklineTheme>()!.success,
+      'maybe': Theme.of(context).extension<BacklineTheme>()!.warning,
+      'no': Theme.of(context).extension<BacklineTheme>()!.danger,
+    };
+    final allIds = members.isNotEmpty
+        ? members.map((m) => m.id).toList()
+        : item.attendees.map((a) => a.memberId).toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text(
             'Présents $present/$total',
             style: Theme.of(context).textTheme.bodySmall,
           ),
-          const Spacer(),
-          for (final e in icons.entries)
-            IconButton(
-              tooltip: e.value.$2,
-              visualDensity: VisualDensity.compact,
-              iconSize: 20,
-              color: my == e.key ? Theme.of(context).colorScheme.primary : null,
-              onPressed: me == null
-                  ? null
-                  : () => PlanningRepository().setMyAttendance(
-                        memberId: me.id,
-                        rehearsalId: item.isEvent ? null : item.id,
-                        eventId: item.isEvent ? item.id : null,
-                        status: e.key,
-                      ),
-              icon: Icon(e.value.$1),
-            ),
+        ),
+        const SizedBox(height: 4),
+        Wrap(
+          spacing: 6,
+          runSpacing: 4,
+          children: [
+            for (final id in allIds)
+              Chip(
+                visualDensity: VisualDensity.compact,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                avatar: Icon(
+                  icons[statusOf(id)]?.$1 ?? Icons.check_circle,
+                  size: 16,
+                  color: statusColor[statusOf(id)],
+                ),
+                label: Text(nameOf(id), style: const TextStyle(fontSize: 12)),
+              ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Row(
+          children: [
+            const Text('Je serai : ', style: TextStyle(fontSize: 12)),
+            for (final e in icons.entries)
+              Padding(
+                padding: const EdgeInsets.only(right: 4),
+                child: OutlinedButton(
+                  onPressed: me == null
+                      ? null
+                      : () async {
+                          try {
+                            await PlanningRepository().setMyAttendance(
+                              memberId: me.id,
+                              rehearsalId: item.isEvent ? null : item.id,
+                              eventId: item.isEvent ? item.id : null,
+                              status: e.key,
+                            );
+                            // Rafraîchit la liste (le realtime n'est pas actif).
+                            if (mounted) setState(() {});
+                          } catch (err) {
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text('Présence impossible : $err'),
+                                ),
+                              );
+                            }
+                          }
+                        },
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    foregroundColor: my == e.key
+                        ? Theme.of(context).colorScheme.primary
+                        : null,
+                    side: my == e.key
+                        ? BorderSide(
+                            color: Theme.of(context).colorScheme.primary,
+                            width: 2,
+                          )
+                        : null,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(e.value.$1, size: 20),
+                      const SizedBox(width: 6),
+                      Text(e.value.$2),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  // ------------------------------------------------------------- sondages
+  Future<void> _createPollDialog(_AgendaItem item) async {
+    final q = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(AppLocalizations.of(context).planningPollTitle),
+        content: TextField(
+          controller: q,
+          autofocus: true,
+          decoration: InputDecoration(
+            labelText: AppLocalizations.of(context).planningAddPoll,
+            hintText: AppLocalizations.of(context).planningPollHint,
+          ),
+          onSubmitted: (_) => Navigator.pop(context, true),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(AppLocalizations.of(context).planningCancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(AppLocalizations.of(context).planningCreate),
+          ),
         ],
       ),
+    );
+    if (ok != true || q.text.trim().isEmpty) return;
+    final me = ref.read(memberProvider).valueOrNull;
+    try {
+      await PlanningRepository().createPoll(
+        rehearsalId: item.isEvent ? null : item.id,
+        eventId: item.isEvent ? item.id : null,
+        question: q.text.trim(),
+        memberId: me?.id,
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Sondage impossible : $e')),
+        );
+      }
+    }
+  }
+
+  Widget _pollSection(_AgendaItem item) {
+    final me = ref.watch(memberProvider).valueOrNull;
+    const choiceIcons = {
+      'yes': (Icons.check_circle, 'Oui'),
+      'maybe': (Icons.help_outline, 'Peut-être'),
+      'no': (Icons.cancel_outlined, 'Non'),
+    };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Divider(height: 20),
+        for (final p in item.polls) ...[
+          Row(
+            children: [
+              const Icon(Icons.how_to_vote, size: 16),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  p.question,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13,
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Supprimer le sondage',
+                visualDensity: VisualDensity.compact,
+                onPressed: () async {
+                  final ok = await showDialog<bool>(
+                    context: context,
+                    builder: (c) => AlertDialog(
+                      title: const Text('Supprimer ce sondage ?'),
+                      content: const Text('Les votes seront perdus.'),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(c, false),
+                          child: const Text('Annuler'),
+                        ),
+                        FilledButton(
+                          onPressed: () => Navigator.pop(c, true),
+                          child: const Text('Supprimer'),
+                        ),
+                      ],
+                    ),
+                  );
+                  if (ok == true) {
+                    try {
+                      await PlanningRepository().deletePoll(p.id);
+                    } catch (e) {
+                      if (mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text('Suppression impossible : $e')),
+                        );
+                      }
+                    }
+                  }
+                },
+                icon: const Icon(Icons.delete_outline, size: 18),
+              ),
+            ],
+          ),
+          Builder(
+            builder: (context) {
+              final t = tallyVotes(p.votes);
+              final my = myChoice(p.votes, me?.id);
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${t.yes} oui · ${t.maybe} peut-être · ${t.no} non',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  if (p.votes.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: [
+                        for (final v in p.votes)
+                          Chip(
+                            visualDensity: VisualDensity.compact,
+                            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            avatar: Icon(
+                              choiceIcons[v.choice]?.$1 ?? Icons.check_circle,
+                              size: 16,
+                            ),
+                            label: Text(
+                              '${v.memberName} ${v.choice == 'yes' ? '✓' : v.choice == 'maybe' ? '?' : '✗'}',
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      for (final e in choiceIcons.entries)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 4),
+                          child: OutlinedButton(
+                            onPressed: me == null
+                                ? null
+                                : () async {
+                                    try {
+                                      await PlanningRepository().votePoll(
+                                        pollId: p.id,
+                                        memberId: me.id,
+                                        choice: e.key,
+                                      );
+                                    } catch (err) {
+                                      if (mounted) {
+                                        ScaffoldMessenger.of(context).showSnackBar(
+                                          SnackBar(
+                                            content: Text('Vote impossible : $err'),
+                                          ),
+                                        );
+                                      }
+                                    }
+                                  },
+                            style: OutlinedButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 8,
+                              ),
+                              foregroundColor: my == e.key
+                                  ? Theme.of(context).colorScheme.primary
+                                  : null,
+                              side: my == e.key
+                                  ? BorderSide(
+                                      color:
+                                          Theme.of(context).colorScheme.primary,
+                                      width: 2,
+                                    )
+                                  : null,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(e.value.$1, size: 18),
+                                const SizedBox(width: 4),
+                                Text(e.value.$2, style: const TextStyle(fontSize: 12)),
+                              ],
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              );
+            },
+          ),
+          const SizedBox(height: 8),
+        ],
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: () => _createPollDialog(item),
+            icon: const Icon(Icons.add, size: 18),
+            label: Text(AppLocalizations.of(context).planningAddPoll),
+          ),
+        ),
+      ],
     );
   }
 
   Future<void> _deleteItem(_AgendaItem item) async {
     final isSeries =
         !item.isEvent && (item.seriesId != null || item.recurrence != null && item.recurrence != 'none');
-    final choices = <String>[
-      'occurrence',
-      if (isSeries) 'series',
-      'cancel',
-    ];
     final choice = await showDialog<String>(
       context: context,
       builder: (context) => SimpleDialog(
@@ -424,14 +719,28 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
       ),
     );
     if (choice == null || choice == 'cancel') return;
-    if (item.isEvent) {
-      await PlanningRepository().removeEvent(item.id);
-    } else {
-      await PlanningRepository().removeRehearsal(
-        item.id,
-        wholeSeries: choice == 'series',
-      );
+    try {
+      if (item.isEvent) {
+        await PlanningRepository().removeEvent(item.id);
+      } else {
+        // « Toute la série » depuis une occurrence : cibler la tête de série.
+        final targetId =
+            choice == 'series' ? (item.seriesId ?? item.id) : item.id;
+        await PlanningRepository().removeRehearsal(
+          targetId,
+          wholeSeries: choice == 'series',
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Suppression impossible : $e')),
+        );
+      }
+      return;
     }
+    // Rafraîchit la liste (le realtime n'est pas forcément actif sur la table).
+    if (mounted) setState(() {});
   }
 
   // ------------------------------------------------------------- build
@@ -439,7 +748,11 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
   Widget build(BuildContext context) {
     final now = DateTime.now();
     return Scaffold(
-      appBar: AppBar(title: const Text('Agenda')),
+      drawer: const AppDrawer(),
+      appBar: AppBar(
+        leading: const MenuButton(),
+        title: Text(AppLocalizations.of(context).planningTitle),
+      ),
       body: Column(
         children: [
           if (_busy) const LinearProgressIndicator(),
@@ -451,7 +764,7 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
                   child: FilledButton.icon(
                     onPressed: _addRehearsalDialog,
                     icon: const Icon(Icons.repeat),
-                    label: const Text('Répétition'),
+                    label: Text(AppLocalizations.of(context).planningAddRehearsal),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -459,7 +772,7 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
                   child: FilledButton.icon(
                     onPressed: () => _addEventDialog(defaultKind: 'concert'),
                     icon: const Icon(Icons.star),
-                    label: const Text('Concert'),
+                    label: Text(AppLocalizations.of(context).planningAddConcert),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -467,7 +780,7 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
                   child: OutlinedButton.icon(
                     onPressed: () => _addEventDialog(defaultKind: 'jam'),
                     icon: const Icon(Icons.event),
-                    label: const Text('Événement'),
+                    label: Text(AppLocalizations.of(context).planningAddEvent),
                   ),
                 ),
               ],
@@ -491,6 +804,7 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
                         seriesId: r.seriesId,
                         recurrence: r.recurrence,
                         attendees: r.attendees,
+                        polls: r.polls,
                         isEvent: false,
                       ),
                     for (final e in eSnap.data ?? [])
@@ -504,6 +818,7 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
                         setlistId: e.setlistId,
                         setlistName: e.setlistName,
                         attendees: e.attendees,
+                        polls: e.polls,
                         isEvent: true,
                       ),
                   ]..sort(
@@ -514,30 +829,39 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
                           .isAfter(now.subtract(const Duration(days: 1))))
                       .toList();
                   final past = items.where((i) => !upcoming.contains(i)).toList();
-                  return ListView(
+                  // Les 2 prochaines répètes en avant, le reste en compact.
+                  final featured =
+                      upcoming.where((i) => !i.isEvent).take(2).toList();
+                  final rest =
+                      upcoming.where((i) => !featured.contains(i)).toList();
+                  // Rebuild aussi quand un sondage/vote change (realtime).
+                  return StreamBuilder<void>(
+                    stream: _pollChanges,
+                    builder: (context, _) => ListView(
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     children: [
                       if (upcoming.isEmpty)
-                        const Padding(
-                          padding: EdgeInsets.all(16),
-                          child: Text('Aucune date à venir.'),
+                        Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Text(AppLocalizations.of(context).planningNone),
                         ),
-                      for (final i in upcoming) _itemTile(i),
+                      if (featured.isNotEmpty) ...[
+                        const SectionHeader(label: 'PROCHAINES RÉPÈTES'),
+                        for (final i in featured) _featuredTile(i),
+                      ],
+                      if (rest.isNotEmpty) ...[
+                        const SectionHeader(label: 'À VENIR'),
+                        for (final i in rest) _compactTile(i),
+                      ],
                       if (past.isNotEmpty)
                         ListTile(
                           dense: true,
-                          title: Text(
-                            _showPast
-                                ? 'Masquer les ${past.length} date(s) passée(s)'
-                                : 'Voir les ${past.length} date(s) passée(s)',
-                          ),
-                          trailing: Icon(
-                            _showPast ? Icons.expand_less : Icons.expand_more,
-                          ),
-                          onTap: () => setState(() => _showPast = !_showPast),
+                          title: Text('Voir les ${past.length} date(s) passée(s)'),
+                          trailing: const Icon(Icons.history),
+                          onTap: () => context.push('/planning/past'),
                         ),
-                      if (_showPast) for (final i in past.reversed) _itemTile(i),
                     ],
+                    ),
                   );
                 },
               ),
@@ -548,64 +872,256 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
     );
   }
 
-  Widget _itemTile(_AgendaItem i) {
-    final d = DateTime.parse(i.startsAt);
-    return Card(
-      child: ListTile(
-        leading: Icon(_kindIcons[i.kind] ?? Icons.event),
-        title: Row(
-          children: [
-            Flexible(child: Text(i.title, overflow: TextOverflow.ellipsis)),
-            const SizedBox(width: 6),
-            Chip(
-              label: Text(
-                _kindLabels[i.kind] ?? i.kind,
-                style: Theme.of(context).textTheme.labelSmall,
+  /// En-tête commun d'une tuile : badge date + titre + libellé de type +
+  /// icône série, en Wrap (plus d'overflow de pixels).
+  Widget _tileHeader(_AgendaItem i, DateTime d, Color kindColor) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        DateBadge(date: d, color: kindColor),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Wrap(
+            spacing: 6,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Icon(_kindIcons[i.kind] ?? Icons.event, size: 16, color: kindColor),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 320),
+                child: Text(
+                  i.title,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
               ),
-              visualDensity: VisualDensity.compact,
-              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            ),
-            if (!i.isEvent && i.recurrence != null && i.recurrence != 'none')
-              const Padding(
-                padding: EdgeInsets.only(left: 4),
-                child: Icon(Icons.repeat, size: 16),
+              Chip(
+                label: Text(
+                  _kindLabel(context, i.kind),
+                  style: Theme.of(context).textTheme.labelSmall,
+                ),
+                visualDensity: VisualDensity.compact,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
-          ],
+              if (!i.isEvent && i.recurrence != null && i.recurrence != 'none')
+                Icon(Icons.repeat, size: 16, color: kindColor),
+            ],
+          ),
         ),
-        subtitle: Column(
+        _tileActions(i, d),
+      ],
+    );
+  }
+
+  Widget _tileActions(_AgendaItem i, DateTime d) => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          IconButton(
+            tooltip: 'Exporter .ics',
+            onPressed: () => _shareIcs(
+              uid: i.id,
+              summary: i.title,
+              startsAt: d,
+              place: i.place,
+              notes: i.notes,
+            ),
+            icon: const Icon(Icons.ios_share, size: 20),
+          ),
+          IconButton(
+            tooltip: 'Supprimer',
+            onPressed: () => _deleteItem(i),
+            icon: const Icon(Icons.delete_outline, size: 20),
+          ),
+        ],
+      );
+
+  String _whenLine(_AgendaItem i) =>
+      '${_fmtWhen(i.startsAt)}'
+      '${i.place != null ? ' · ${i.place}' : ''}'
+      '${i.setlistName != null ? ' · setlist ${i.setlistName}' : ''}';
+
+  /// Tuile mise en avant (2 prochaines répètes) : date, lieu, plan de bataille
+  /// (notes + setlist) et présence détaillée avec les noms.
+  Widget _featuredTile(_AgendaItem i) {
+    final d = DateTime.parse(i.startsAt);
+    final kindColor = _kindColor(i.kind, context);
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              '${_fmtWhen(i.startsAt)}'
-              '${i.place != null ? ' · 📍 ${i.place}' : ''}'
-              '${i.setlistName != null ? ' · setlist ${i.setlistName}' : ''}'
-              '${i.notes != null ? ' · ${i.notes}' : ''}',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
+            _tileHeader(i, d, kindColor),
+            const SizedBox(height: 8),
+            Text(_whenLine(i), style: Theme.of(context).textTheme.bodyMedium),
+            if (i.notes != null) ...[
+              const SizedBox(height: 8),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: AppColors.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(Icons.route, size: 16, color: AppColors.primary),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        i.notes!,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            if (i.setlistId != null) ...[
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: () => context.push('/setlists/${i.setlistId}'),
+                icon: const Icon(Icons.playlist_play, size: 18),
+                label: Text('Setlist « ${i.setlistName ?? ''} »'),
+              ),
+            ],
+            const Divider(height: 20),
             _attendanceRow(i),
+            _pollSection(i),
           ],
         ),
-        isThreeLine: true,
-        onTap: i.setlistId != null ? () => context.push('/setlists/${i.setlistId}') : null,
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            IconButton(
-              tooltip: 'Exporter .ics',
-              onPressed: () => _shareIcs(
-                uid: i.id,
-                summary: i.title,
-                startsAt: d,
-                place: i.place,
-                notes: i.notes,
-              ),
-              icon: const Icon(Icons.ios_share, size: 20),
-            ),
-            IconButton(
-              onPressed: () => _deleteItem(i),
-              icon: const Icon(Icons.delete_outline, size: 20),
+      ),
+    );
+  }
+
+  /// Tuile compacte dépliable pour les autres dates à venir.
+  Widget _compactTile(_AgendaItem i) {
+    final d = DateTime.parse(i.startsAt);
+    final kindColor = _kindColor(i.kind, context);
+    return Card(
+      margin: const EdgeInsets.only(bottom: 8),
+      child: ExpansionTile(
+        tilePadding: const EdgeInsets.symmetric(horizontal: 12),
+        childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+        title: _tileHeader(i, d, kindColor),
+        children: [
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Text(_whenLine(i), style: Theme.of(context).textTheme.bodySmall),
+          ),
+          if (i.notes != null) ...[
+            const SizedBox(height: 6),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text(i.notes!, style: Theme.of(context).textTheme.bodySmall),
             ),
           ],
+          if (i.setlistId != null) ...[
+            const SizedBox(height: 6),
+            OutlinedButton.icon(
+              onPressed: () => context.push('/setlists/${i.setlistId}'),
+              icon: const Icon(Icons.playlist_play, size: 18),
+              label: Text('Setlist « ${i.setlistName ?? ''} »'),
+            ),
+          ],
+          const Divider(height: 16),
+          _attendanceRow(i),
+          _pollSection(i),
+        ],
+      ),
+    );
+  }
+}
+
+/// Écran /planning/past : dates passées, en lecture seule, en liste compacte.
+class PastPlanningScreen extends StatelessWidget {
+  const PastPlanningScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    return Scaffold(
+      appBar: AppBar(title: const Text('Dates passées')),
+      body: StreamBuilder<List<Rehearsal>>(
+        stream: PlanningRepository().watchRehearsals(),
+        builder: (context, rSnap) => StreamBuilder<List<PlanningEvent>>(
+          stream: PlanningRepository().watchEvents(),
+          builder: (context, eSnap) {
+            final items = <_AgendaItem>[
+              for (final r in rSnap.data ?? [])
+                _AgendaItem(
+                  id: r.id,
+                  kind: r.kind,
+                  title: r.title ?? 'Répétition',
+                  startsAt: r.startsAt,
+                  place: r.place,
+                  notes: r.notes,
+                  seriesId: r.seriesId,
+                  recurrence: r.recurrence,
+                  attendees: r.attendees,
+                  isEvent: false,
+                ),
+              for (final e in eSnap.data ?? [])
+                _AgendaItem(
+                  id: e.id,
+                  kind: e.kind,
+                  title: e.name,
+                  startsAt: e.startsAt,
+                  place: e.place,
+                  notes: e.notes,
+                  setlistId: e.setlistId,
+                  setlistName: e.setlistName,
+                  attendees: e.attendees,
+                  isEvent: true,
+                ),
+            ]..sort(
+                (a, b) => DateTime.parse(b.startsAt).compareTo(DateTime.parse(a.startsAt)),
+              );
+            final past = items
+                .where((i) => !DateTime.parse(i.startsAt)
+                    .isAfter(now.subtract(const Duration(days: 1))))
+                .toList();
+            if (past.isEmpty) {
+              return const Center(child: Text('Aucune date passée.'));
+            }
+            return ListView.builder(
+              padding: const EdgeInsets.all(12),
+              itemCount: past.length,
+              itemBuilder: (context, idx) {
+                final i = past[idx];
+                final d = DateTime.parse(i.startsAt);
+                final color = _kindColor(i.kind, context);
+                return Card(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  child: ListTile(
+                    leading: DateBadge(date: d, color: color),
+                    title: Wrap(
+                      spacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Icon(_kindIcons[i.kind] ?? Icons.event, size: 16, color: color),
+                        Text(i.title),
+                        Chip(
+                          label: Text(
+                            _kindLabel(context, i.kind),
+                            style: Theme.of(context).textTheme.labelSmall,
+                          ),
+                          visualDensity: VisualDensity.compact,
+                          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                      ],
+                    ),
+                    subtitle: Text(
+                      '${_fmtWhen(i.startsAt)}${i.place != null ? ' · ${i.place}' : ''}',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ),
+                );
+              },
+            );
+          },
         ),
       ),
     );

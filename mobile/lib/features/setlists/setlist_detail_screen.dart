@@ -11,6 +11,9 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../core/format.dart';
+import '../../core/local_cache.dart';
+import '../../core/player_service.dart';
+import '../../core/theme/app_colors.dart';
 import '../tracks/tracks_list_screen.dart';
 import 'setlists_repository.dart';
 import 'setlists_screen.dart';
@@ -116,6 +119,31 @@ class _SetlistDetailScreenState extends ConsumerState<SetlistDetailScreen> {
     ref.invalidate(setlistItemsProvider(widget.setlistId));
   }
 
+  /// Lance la setlist comme une playlist : dernière version de chaque
+  /// morceau, dans l'ordre de la setlist.
+  Future<void> _playSetlist(List<SetlistItem> list) async {
+    final tracks = ref.read(tracksProvider).valueOrNull ?? [];
+    final entries = <QueueEntry>[];
+    for (final it in list) {
+      final versions = tracks
+          .where((t) => t.title == it.track?.title)
+          .toList()
+        ..sort((a, b) => b.date.compareTo(a.date));
+      final t = versions.isNotEmpty ? versions.first : it.track;
+      if (t == null) continue;
+      entries.add(
+        QueueEntry(
+          trackId: t.id,
+          title: t.title,
+          resolveUrl: () => resolvePlayable(t.fileUrl),
+        ),
+      );
+    }
+    if (entries.isEmpty) return;
+    await PlayerService.instance.playQueue(entries);
+    if (mounted) context.push('/now-playing');
+  }
+
   Future<void> _exportTxt(Setlist? setlist, List<SetlistItem> list) async {
     if (setlist == null) return;
     final total = list.fold<double>(
@@ -155,6 +183,13 @@ class _SetlistDetailScreenState extends ConsumerState<SetlistDetailScreen> {
       appBar: AppBar(
         title: Text(setlist?.name ?? 'Setlist'),
         actions: [
+          IconButton(
+            tooltip: 'Lire la setlist (dernières versions)',
+            onPressed: () =>
+                items.whenOrNull(data: (list) => _playSetlist(list)),
+            icon: const Icon(Icons.play_circle_fill),
+            color: AppColors.primary,
+          ),
           IconButton(
             tooltip: 'Exporter / partager (.txt)',
             onPressed: () =>
@@ -220,7 +255,9 @@ class _SetlistDetailScreenState extends ConsumerState<SetlistDetailScreen> {
                             key: ValueKey(it.id),
                             direction: DismissDirection.endToStart,
                             background: Container(
-                              color: Colors.red,
+                              color: Theme.of(context).extension<BacklineTheme>()!
+                                  .danger
+                                  .withValues(alpha: 0.85),
                               alignment: Alignment.centerRight,
                               padding: const EdgeInsets.only(right: 16),
                               child: const Icon(
@@ -274,7 +311,7 @@ class _SetlistDetailScreenState extends ConsumerState<SetlistDetailScreen> {
                                                 .textTheme
                                                 .bodySmall
                                                 ?.copyWith(
-                                                  color: Colors.indigo,
+                                                  color: AppColors.primary,
                                                 ),
                                             onSubmitted: (v) =>
                                                 SetlistsRepository().updateMeta(
@@ -300,7 +337,7 @@ class _SetlistDetailScreenState extends ConsumerState<SetlistDetailScreen> {
                                                 .textTheme
                                                 .bodySmall
                                                 ?.copyWith(
-                                                  color: Colors.indigo,
+                                                  color: AppColors.primary,
                                                 ),
                                             onSubmitted: (v) =>
                                                 SetlistsRepository().updateMeta(

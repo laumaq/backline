@@ -23,7 +23,7 @@ test("buildIcs produit un VCALENDAR/VEVENT valide", () => {
   assert.ok(ics.startsWith("BEGIN:VCALENDAR\r\n"));
   assert.ok(ics.endsWith("END:VCALENDAR\r\n"));
   assert.ok(ics.includes("VERSION:2.0"));
-  assert.ok(ics.includes("UID:abc-123@bsa-portail"));
+  assert.ok(ics.includes("UID:abc-123@backline"));
   assert.ok(ics.includes("DTSTART:20261210T190000Z"));
   assert.ok(ics.includes("DTEND:20261210T220000Z")); // +180 min
   assert.ok(ics.includes("SUMMARY:Répète — Set été"));

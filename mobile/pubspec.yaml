@@ -1,5 +1,5 @@
-name: bsa_portail
-description: App mobile interne du Black Sun Act (morceaux, commentaires, setlists).
+name: backline
+description: Backline — gestion de groupe de musique (morceaux, commentaires, setlists, planning).
 publish_to: "none"
 version: 0.1.0+1
 
@@ -9,6 +9,8 @@ environment:
 
 dependencies:
   flutter:
+    sdk: flutter
+  flutter_localizations:
     sdk: flutter
   supabase_flutter: ^2.8.0
   just_audio: ^0.9.40
@@ -22,6 +24,8 @@ dependencies:
   path_provider: ^2.1.4
   path: ^1.9.0
   collection: ^1.18.0
+  # Préférences utilisateur (ex. téléchargement local des morceaux)
+  shared_preferences: ^2.5.3
   # Contrôles média écran verrouillé + lecture qui continue écran éteint
   audio_service: ^0.18.15
   # Service foreground Android : enregistrement micro 100 % écran éteint
@@ -32,15 +36,46 @@ dependencies:
   file_picker: ^10.3.10
   # Partage (export .ics du planning, partage de versions…)
   share_plus: ^10.1.0
+  # Ouverture des partitions (URL signée) dans la visionneuse système
+  url_launcher: ^6.3.1
   # Décodage des fichiers audio (mp3/webm/m4a/wav) en PCM pour l'écran /edit
   # ^5.0.0 : la 2.0.0 téléchargeait un AAR depuis une release GitHub supprimée
   # (7.0) ; la 5.0.0 tire l'AAR de Maven Central (com.antonkarpenko:ffmpeg-kit-full-gpl).
   ffmpeg_kit_flutter_new: ^5.0.0
+  # Design : polices (Space Grotesk + Inter), logo SVG, skeletons de chargement
+  google_fonts: ^6.2.1
+  flutter_svg: ^2.0.10
+  shimmer: ^3.0.0
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^5.0.0
+  flutter_launcher_icons: ^0.14.2
+  flutter_native_splash: ^2.4.4
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/logo/backline.svg
+    - assets/splash/splash.png
+
+# Icône de lanceur : soleil ambre sur fond near-black (assets/icon/icon.png)
+flutter_launcher_icons:
+  android: true
+  ios: true
+  image_path: assets/icon/icon.png
+  adaptive_icon_background: "#0D0B09"
+  adaptive_icon_foreground: assets/icon/icon_foreground.png
+
+# Splash screen : soleil ambre centré sur fond near-black
+flutter_native_splash:
+  color: "#0D0B09"
+  image: assets/splash/splash.png
+  android: true
+  ios: true
+  web: false
+  android_12:
+    color: "#0D0B09"
+    image: assets/splash/splash.png
+    icon_background_color: "#0D0B09"

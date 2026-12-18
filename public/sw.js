@@ -1,7 +1,7 @@
-// Service worker minimal du portail BSA : rend l'app installable (PWA) et
+// Service worker minimal de Backline : rend l'app installable (PWA) et
 // met en cache le shell + les fichiers audio signés pour un usage hors-ligne.
-const SHELL_CACHE = "bsa-shell-v1";
-const AUDIO_CACHE = "bsa-audio-v1";
+const SHELL_CACHE = "backline-shell-v1";
+const AUDIO_CACHE = "backline-audio-v1";
 
 const SHELL = [
   "/",

@@ -5,7 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/widgets/app_drawer.dart';
 import '../../core/format.dart';
+import '../../core/theme/app_colors.dart';
 import '../auth/auth_providers.dart';
 import '../tracks/tracks_list_screen.dart';
 import 'tasks_repository.dart';
@@ -14,12 +16,6 @@ const _statusLabels = {
   'todo': 'À faire',
   'in_progress': 'En cours',
   'done': 'Fait',
-};
-
-const _statusColors = {
-  'todo': Colors.grey,
-  'in_progress': Colors.amber,
-  'done': Colors.green,
 };
 
 class TasksScreen extends ConsumerStatefulWidget {
@@ -75,8 +71,10 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
     final members = ref.watch(membersListProvider);
     final tracks = ref.watch(tracksProvider);
 
+    final bl = Theme.of(context).extension<BacklineTheme>()!;
     return Scaffold(
-      appBar: AppBar(title: const Text('Tâches')),
+      drawer: const AppDrawer(),
+      appBar: AppBar(leading: const MenuButton(), title: const Text('Tâches')),
       body: StreamBuilder<List<Task>>(
         stream: TasksRepository().watch(),
         builder: (context, snap) {
@@ -248,17 +246,33 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
                   Card(
                     child: ListTile(
                       leading: IconButton(
-                        onPressed: () => TasksRepository().setStatus(
-                          t.id,
-                          Task.nextStatus[t.status] ?? 'todo',
-                        ),
+                        onPressed: () async {
+                          try {
+                            await TasksRepository().setStatus(
+                              t.id,
+                              Task.nextStatus[t.status] ?? 'todo',
+                            );
+                            // Rafraîchit la liste (le realtime n'est pas actif).
+                            if (mounted) setState(() {});
+                          } catch (e) {
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text('Maj impossible : $e')),
+                              );
+                            }
+                          }
+                        },
                         icon: Icon(
                           t.status == 'done'
                               ? Icons.check_circle
                               : t.status == 'in_progress'
                               ? Icons.radio_button_checked
                               : Icons.radio_button_unchecked,
-                          color: _statusColors[t.status],
+                          color: t.status == 'done'
+                              ? bl.success
+                              : t.status == 'in_progress'
+                              ? bl.warning
+                              : bl.muted,
                         ),
                         tooltip:
                             'Statut suivant : '
@@ -275,11 +289,22 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
                       subtitle: Text(
                         '${t.assigneeName ?? 'Non assigné'}'
                         '${t.trackTitle != null ? ' · ${t.trackTitle}' : ''}'
-                        '${t.dueDate != null ? ' · 📅 ${frDate(t.dueDate!)}' : ''}',
+                        '${t.dueDate != null ? ' · éch. ${frDate(t.dueDate!)}' : ''}',
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
                       trailing: IconButton(
-                        onPressed: () => TasksRepository().remove(t.id),
+                        onPressed: () async {
+                          try {
+                            await TasksRepository().remove(t.id);
+                            if (mounted) setState(() {});
+                          } catch (e) {
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text('Suppression impossible : $e')),
+                              );
+                            }
+                          }
+                        },
                         icon: const Icon(Icons.delete_outline, size: 20),
                       ),
                       onTap: t.trackId != null

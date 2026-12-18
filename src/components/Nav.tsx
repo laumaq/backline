@@ -1,38 +1,96 @@
+"use client";
+
+import { useEffect, useState } from "react";
 import Link from "next/link";
+import { loadIdentity, supabase } from "@/lib/supabase";
+import { LocaleSwitcher, useI18n } from "@/lib/i18n";
 
 export default function Nav() {
+  const { t } = useI18n();
+  const [unread, setUnread] = useState(0);
+
+  useEffect(() => {
+    const me = loadIdentity();
+    if (!me) return;
+    const load = async () => {
+      const { count } = await supabase
+        .from("notifications")
+        .select("id", { count: "exact", head: true })
+        .eq("member_id", me)
+        .is("read_at", null);
+      setUnread(count ?? 0);
+    };
+    load();
+    const ch = supabase
+      .channel("nav-notifications")
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "notifications",
+          filter: `member_id=eq.${me}`,
+        },
+        () => load()
+      )
+      .subscribe();
+    return () => {
+      supabase.removeChannel(ch);
+    };
+  }, []);
+
   const link =
     "text-sm text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white";
   return (
     <nav className="border-b bg-white/80 dark:bg-zinc-950/80 backdrop-blur sticky top-0 z-20">
       <div className="max-w-3xl mx-auto px-8 py-3 flex items-center gap-6">
         <Link href="/" className="font-semibold text-zinc-900 dark:text-white">
-          Black Sun Act
+          Backline
         </Link>
         <Link href="/" className={link}>
-          Morceaux
+          {t("nav.tracks")}
         </Link>
         <Link href="/setlists" className={link}>
-          Setlists
+          {t("nav.setlists")}
         </Link>
         <Link href="/tasks" className={link}>
-          Tâches
+          {t("nav.tasks")}
         </Link>
         <Link href="/planning" className={link}>
-          Planning
+          {t("nav.planning")}
         </Link>
         <Link href="/chat" className={link}>
-          Chat
+          {t("nav.chat")}
         </Link>
         <Link href="/record" className={link}>
-          Enregistrer
+          {t("nav.record")}
         </Link>
-        <Link
-          href="/upload"
-          className="ml-auto inline-block rounded bg-blue-600 px-3 py-1.5 text-sm text-white hover:bg-blue-700"
-        >
-          + Nouvelle version
+        <Link href="/metro" className={link}>
+          {t("nav.metro")}
         </Link>
+        <Link href="/tuner" className={link}>
+          {t("nav.tuner")}
+        </Link>
+        <Link href="/partitions" className={link}>
+          {t("nav.partitions")}
+        </Link>
+        <Link href="/notifications" className={`${link} relative`}>
+          🔔
+          {unread > 0 && (
+            <span className="absolute -top-1.5 -right-3 rounded-full bg-blue-600 px-1.5 py-px text-[10px] text-white">
+              {unread}
+            </span>
+          )}
+        </Link>
+        <span className="ml-auto flex items-center gap-3">
+          <LocaleSwitcher />
+          <Link
+            href="/upload"
+            className="inline-block rounded bg-blue-600 px-3 py-1.5 text-sm text-white hover:bg-blue-700"
+          >
+            {t("nav.upload")}
+          </Link>
+        </span>
       </div>
     </nav>
   );

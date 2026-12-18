@@ -5,16 +5,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'app.dart';
 import 'core/player_service.dart';
+import 'core/settings.dart';
 import 'core/supabase.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await initSupabase();
+  await initSettings();
   // Service foreground microphone (déclaré dans AndroidManifest.xml) :
   // requis par FlutterForegroundTask.startService à l'enregistrement.
   FlutterForegroundTask.init(
     androidNotificationOptions: AndroidNotificationOptions(
-      channelId: 'bsa_record',
+      channelId: 'backline_record',
       channelName: 'Enregistrement',
       channelDescription: 'Enregistrement micro même écran éteint',
     ),
@@ -28,8 +30,8 @@ void main() async {
   await AudioService.init(
     builder: () => PlayerService.instance,
     config: const AudioServiceConfig(
-      androidNotificationChannelName: 'Lecture BSA',
-      androidNotificationChannelDescription: 'Contrôles de lecture du portail',
+      androidNotificationChannelName: 'Lecture Backline',
+      androidNotificationChannelDescription: 'Contrôles de lecture Backline',
       androidNotificationIcon: 'mipmap/ic_launcher',
       androidNotificationOngoing: false,
     ),
