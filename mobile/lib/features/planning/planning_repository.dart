@@ -6,8 +6,34 @@ import 'dart:async';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../core/notifications.dart';
+import '../../core/polls.dart';
 import '../../core/recurrence.dart';
 import '../../core/supabase.dart';
+
+class AvailabilityPoll {
+  final String id;
+  final String question;
+  final String? closesAt;
+  final String createdAt;
+  final List<PollVote> votes;
+  const AvailabilityPoll({
+    required this.id,
+    required this.question,
+    this.closesAt,
+    required this.createdAt,
+    this.votes = const [],
+  });
+  factory AvailabilityPoll.fromJson(Map<String, dynamic> j) => AvailabilityPoll(
+    id: j['id'] as String,
+    question: j['question'] as String,
+    closesAt: j['closes_at'] as String?,
+    createdAt: j['created_at'] as String,
+    votes: ((j['votes'] as List?) ?? [])
+        .map((v) => PollVote.fromJson(v as Map<String, dynamic>))
+        .toList(),
+  );
+}
 
 class Attendee {
   final String memberId;
@@ -33,6 +59,7 @@ class Rehearsal {
   final String? recurrence;
   final String? recurrenceUntil;
   final int? recurrenceCount;
+  final List<AvailabilityPoll> polls;
   const Rehearsal({
     required this.id,
     this.title,
@@ -45,6 +72,7 @@ class Rehearsal {
     this.recurrence,
     this.recurrenceUntil,
     this.recurrenceCount,
+    this.polls = const [],
   });
   factory Rehearsal.fromJson(Map<String, dynamic> j) => Rehearsal(
     id: j['id'] as String,
@@ -60,6 +88,9 @@ class Rehearsal {
     attendees: ((j['attendees'] as List?) ?? [])
         .map((a) => Attendee.fromJson(a as Map<String, dynamic>))
         .toList(),
+    polls: ((j['polls'] as List?) ?? [])
+        .map((p) => AvailabilityPoll.fromJson(p as Map<String, dynamic>))
+        .toList(),
   );
 }
 
@@ -73,6 +104,7 @@ class PlanningEvent {
   final String? notes;
   final String kind;
   final List<Attendee> attendees;
+  final List<AvailabilityPoll> polls;
   const PlanningEvent({
     required this.id,
     required this.name,
@@ -83,6 +115,7 @@ class PlanningEvent {
     this.notes,
     this.kind = 'concert',
     this.attendees = const [],
+    this.polls = const [],
   });
   factory PlanningEvent.fromJson(Map<String, dynamic> j) => PlanningEvent(
     id: j['id'] as String,
@@ -96,6 +129,9 @@ class PlanningEvent {
     attendees: ((j['attendees'] as List?) ?? [])
         .map((a) => Attendee.fromJson(a as Map<String, dynamic>))
         .toList(),
+    polls: ((j['polls'] as List?) ?? [])
+        .map((p) => AvailabilityPoll.fromJson(p as Map<String, dynamic>))
+        .toList(),
   );
 }
 
@@ -103,7 +139,7 @@ class PlanningRepository {
   Future<List<Rehearsal>> fetchRehearsals() async {
     final rows = await supabase
         .from('rehearsals')
-        .select('id, title, starts_at, place, notes, kind, series_id, recurrence, recurrence_until, recurrence_count, attendees:rehearsal_attendees(member_id, status, member:members!rehearsal_attendees_member_id_fkey(name))')
+        .select('id, title, starts_at, place, notes, kind, series_id, recurrence, recurrence_until, recurrence_count, attendees:rehearsal_attendees(member_id, status, member:members!rehearsal_attendees_member_id_fkey(name)), polls:availability_polls(*, votes:poll_votes(member_id, choice, member:members!poll_votes_member_id_fkey(name)))')
         .order('starts_at', ascending: true);
     return (rows as List)
         .map((r) => Rehearsal.fromJson(r as Map<String, dynamic>))
@@ -114,7 +150,7 @@ class PlanningRepository {
     final rows = await supabase
         .from('events')
         .select(
-          'id, name, starts_at, place, setlist_id, notes, kind, attendees:event_attendees(member_id, status, member:members!event_attendees_member_id_fkey(name)), '
+          'id, name, starts_at, place, setlist_id, notes, kind, attendees:event_attendees(member_id, status, member:members!event_attendees_member_id_fkey(name)), polls:availability_polls(*, votes:poll_votes(member_id, choice, member:members!poll_votes_member_id_fkey(name))), '
           'setlist:setlists!events_setlist_id_fkey(name)',
         )
         .order('starts_at', ascending: true);
@@ -129,7 +165,7 @@ class PlanningRepository {
 
   Stream<List<T>> _watch<T>(String table, Future<List<T>> Function() fetcher) {
     final controller = StreamController<List<T>>();
-    late RealtimeChannel channel;
+    RealtimeChannel? channel;
     controller.onListen = () async {
       controller.add(await fetcher());
       channel = supabase.channel('planning-$table').onPostgresChanges(
@@ -141,7 +177,7 @@ class PlanningRepository {
         },
       ).subscribe();
     };
-    controller.onCancel = () => supabase.removeChannel(channel);
+    controller.onCancel = () { final c = channel; if (c != null) supabase.removeChannel(c); };
     return controller.stream;
   }
 
@@ -189,6 +225,15 @@ class PlanningRepository {
         'series_id': headId,
       });
     }
+    try {
+      await notify(
+        'event',
+        'Répétition : ${title ?? 'sans titre'}',
+        '${startsAt.toIso8601String().substring(0, 16)}${place != null ? ' · $place' : ''}',
+        '/planning',
+        actorId: await currentMemberId(),
+      );
+    } catch (_) {}
   }
 
   Future<void> addEvent({
@@ -198,14 +243,25 @@ class PlanningRepository {
     String? setlistId,
     String? notes,
     String kind = 'concert',
-  }) => supabase.from('events').insert({
-    'name': name,
-    'starts_at': startsAt.toIso8601String(),
-    'place': place,
-    'setlist_id': setlistId,
-    'notes': notes,
-    'kind': kind,
-  });
+  }) async {
+    await supabase.from('events').insert({
+      'name': name,
+      'starts_at': startsAt.toIso8601String(),
+      'place': place,
+      'setlist_id': setlistId,
+      'notes': notes,
+      'kind': kind,
+    });
+    try {
+      await notify(
+        'event',
+        'Événement : $name',
+        '${startsAt.toIso8601String().substring(0, 16)}${place != null ? ' · $place' : ''}',
+        '/planning',
+        actorId: await currentMemberId(),
+      );
+    } catch (_) {}
+  }
 
   Future<void> setMyAttendance({
     required String memberId,
@@ -227,6 +283,79 @@ class PlanningRepository {
       }, onConflict: 'event_id, member_id');
     }
   }
+
+  /// Canal realtime sur les tables de sondage (déclenche un re-fetch des
+  /// listes qui embarquent les sondages).
+  Stream<void> watchPollChanges() {
+    final controller = StreamController<void>();
+    RealtimeChannel? c1;
+    RealtimeChannel? c2;
+    controller.onListen = () {
+      void emit() {
+        if (!controller.isClosed) controller.add(null);
+      }
+      c1 = supabase
+          .channel('planning-availability_polls')
+          .onPostgresChanges(
+            event: PostgresChangeEvent.all,
+            schema: 'public',
+            table: 'availability_polls',
+            callback: (_) => emit(),
+          )
+          .subscribe();
+      c2 = supabase
+          .channel('planning-poll_votes')
+          .onPostgresChanges(
+            event: PostgresChangeEvent.all,
+            schema: 'public',
+            table: 'poll_votes',
+            callback: (_) => emit(),
+          )
+          .subscribe();
+    };
+    controller.onCancel = () {
+      final a = c1, b = c2;
+      if (a != null) supabase.removeChannel(a);
+      if (b != null) supabase.removeChannel(b);
+    };
+    return controller.stream;
+  }
+
+  Future<void> createPoll({
+    String? rehearsalId,
+    String? eventId,
+    required String question,
+    String? memberId,
+  }) async {
+    await supabase.from('availability_polls').insert({
+      'rehearsal_id': rehearsalId,
+      'event_id': eventId,
+      'question': question,
+      'created_by': memberId,
+    });
+    try {
+      await notify(
+        'poll',
+        'Sondage : $question',
+        null,
+        '/planning',
+        actorId: memberId ?? await currentMemberId(),
+      );
+    } catch (_) {}
+  }
+
+  Future<void> votePoll({
+    required String pollId,
+    required String memberId,
+    required String choice,
+  }) => supabase.from('poll_votes').upsert({
+    'poll_id': pollId,
+    'member_id': memberId,
+    'choice': choice,
+  }, onConflict: 'poll_id, member_id');
+
+  Future<void> deletePoll(String pollId) =>
+      supabase.from('availability_polls').delete().eq('id', pollId);
 
   Future<void> removeRehearsal(String id, {bool wholeSeries = false}) {
     if (!wholeSeries) {

@@ -11,6 +11,9 @@ import 'package:just_audio/just_audio.dart';
 import 'package:path/path.dart' as p;
 
 import '../../core/format.dart';
+import '../../core/theme/app_colors.dart';
+import '../../core/widgets/cover.dart';
+import '../../core/widgets/states.dart';
 import '../../core/track_upload.dart';
 import '../tracks/tracks_list_screen.dart';
 
@@ -146,21 +149,58 @@ class _UploadScreenState extends ConsumerState<UploadScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          OutlinedButton.icon(
-            onPressed: _busy ? null : _pick,
-            icon: const Icon(Icons.audio_file),
-            label: Text(
-              _file == null
-                  ? 'Choisir un fichier audio…'
-                  : 'Changer de fichier',
-            ),
-          ),
-          if (_file != null) ...[
-            const SizedBox(height: 8),
-            Text(
-              '$_fileName · ${(_fileSize / 1024 / 1024).toStringAsFixed(1)} Mo'
-              '${_duration != null ? ' · ${fmtDuration(_duration! / 1000)}' : ''}',
-              style: Theme.of(context).textTheme.bodySmall,
+          if (_file == null)
+            Center(
+              child: Padding(
+                padding: const EdgeInsets.only(top: 48),
+                child: Column(
+                  children: [
+                    const IconBadge(
+                      icon: Icons.audio_file,
+                      color: AppColors.primary,
+                      size: 88,
+                    ),
+                    const SizedBox(height: 20),
+                    FilledButton.icon(
+                      onPressed: _busy ? null : _pick,
+                      icon: const Icon(Icons.audio_file),
+                      label: const Text('Choisir un fichier audio…'),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          else ...[
+            Row(
+              children: [
+                const IconBadge(
+                  icon: Icons.audio_file,
+                  color: AppColors.primary,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _fileName,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      Text(
+                        '${(_fileSize / 1024 / 1024).toStringAsFixed(1)} Mo'
+                        '${_duration != null ? ' · ${fmtDuration(_duration! / 1000)}' : ''}',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+                TextButton(
+                  onPressed: _busy ? null : _pick,
+                  child: const Text('Changer'),
+                ),
+              ],
             ),
             const SizedBox(height: 16),
             Autocomplete<String>(
@@ -239,7 +279,7 @@ class _UploadScreenState extends ConsumerState<UploadScreen> {
           ],
           if (_error != null) ...[
             const SizedBox(height: 12),
-            Text(_error!, style: const TextStyle(color: Colors.red)),
+            ErrorBox(message: _error!),
           ],
         ],
       ),

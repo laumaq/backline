@@ -30,10 +30,10 @@ String buildIcs({
   final lines = <String>[
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//BSA-portail//Planning//FR',
+    'PRODID:-//Backline//Planning//FR',
     'CALSCALE:GREGORIAN',
     'BEGIN:VEVENT',
-    'UID:$uid@bsa-portail',
+    'UID:$uid@backline',
     'DTSTAMP:${icsDate(DateTime.now())}',
     'DTSTART:${icsDate(startsAt)}',
     'DTEND:${icsDate(end)}',

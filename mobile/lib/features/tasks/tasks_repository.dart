@@ -7,6 +7,7 @@ import 'dart:async';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../core/notifications.dart';
 import '../../core/supabase.dart';
 
 class Task {
@@ -74,7 +75,7 @@ class TasksRepository {
 
   Stream<List<Task>> watch() {
     final controller = StreamController<List<Task>>();
-    late RealtimeChannel channel;
+    RealtimeChannel? channel;
     controller.onListen = () async {
       controller.add(await fetch());
       channel = supabase.channel('tasks').onPostgresChanges(
@@ -86,7 +87,7 @@ class TasksRepository {
         },
       ).subscribe();
     };
-    controller.onCancel = () => supabase.removeChannel(channel);
+    controller.onCancel = () { final c = channel; if (c != null) supabase.removeChannel(c); };
     return controller.stream;
   }
 
@@ -105,6 +106,17 @@ class TasksRepository {
       'due_date': dueDate,
       'status': 'todo',
     });
+    // Notification (au seul assigné si renseigné), selon les préférences.
+    try {
+      await notify(
+        'task',
+        'Nouvelle tâche : $title',
+        description,
+        '/tasks',
+        only: assigneeId != null ? [assigneeId] : null,
+        actorId: await currentMemberId(),
+      );
+    } catch (_) {}
   }
 
   Future<void> setStatus(String id, String status) => supabase

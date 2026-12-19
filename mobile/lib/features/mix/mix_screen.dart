@@ -16,8 +16,11 @@ import 'package:just_audio/just_audio.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../../core/audio_edit.dart';
+import '../../core/theme/app_colors.dart';
+import '../../core/widgets/states.dart';
 import '../../core/mix.dart';
 import '../../core/track_upload.dart';
+import '../../l10n/app_localizations.dart';
 import '../auth/auth_providers.dart';
 import '../tracks/track_model.dart';
 import '../tracks/tracks_list_screen.dart';
@@ -140,6 +143,7 @@ class _MixScreenState extends ConsumerState<MixScreen> {
           pan: t.pan,
           volumeAutomation: t.volumeAutomation,
           panAutomation: t.panAutomation,
+          fx: t.fx,
         ),
       );
     }
@@ -320,7 +324,7 @@ class _MixScreenState extends ConsumerState<MixScreen> {
               await _repo.deleteClip(clip.id);
               if (context.mounted) Navigator.pop(context, true);
             },
-            child: const Text('Supprimer', style: TextStyle(color: Colors.red)),
+            child: Text('Supprimer', style: TextStyle(color: AppColors.error)),
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -467,7 +471,7 @@ class _MixScreenState extends ConsumerState<MixScreen> {
                                                       Icons.star,
                                                       size: 16,
                                                       color: t.solo
-                                                          ? Colors.amber
+                                                          ? AppColors.primary
                                                           : null,
                                                     ),
                                                   ),
@@ -601,6 +605,125 @@ class _MixScreenState extends ConsumerState<MixScreen> {
                                     ),
                                   ],
                                 ),
+                                // EQ 3 bandes + passe-haut (M2)
+                                Builder(
+                                  builder: (ctx) {
+                                    final l10n = AppLocalizations.of(ctx);
+                                    Widget band(
+                                      String label,
+                                      double value,
+                                      double Function(TrackFx) get,
+                                      TrackFx Function(TrackFx, double) set,
+                                    ) {
+                                      return Row(
+                                        children: [
+                                          SizedBox(
+                                            width: 64,
+                                            child: Text(
+                                              label,
+                                              style: const TextStyle(
+                                                fontSize: 12,
+                                              ),
+                                            ),
+                                          ),
+                                          Expanded(
+                                            child: Slider(
+                                              value: value.clamp(-12, 12),
+                                              min: -12,
+                                              max: 12,
+                                              divisions: 24,
+                                              onChanged: (v) => setState(
+                                                () => t.fx = set(t.fx, v),
+                                              ),
+                                              onChangeEnd: (_) =>
+                                                  _repo.saveFx(t.id, t.fx),
+                                            ),
+                                          ),
+                                          SizedBox(
+                                            width: 44,
+                                            child: Text(
+                                              '${value.round()} dB',
+                                              style: const TextStyle(
+                                                fontSize: 11,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      );
+                                    }
+
+                                    return Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            Text(
+                                              l10n.mixEq,
+                                              style: const TextStyle(
+                                                fontWeight: FontWeight.bold,
+                                              ),
+                                            ),
+                                            const Spacer(),
+                                            Text(
+                                              l10n.mixHighpass,
+                                              style: const TextStyle(
+                                                fontSize: 12,
+                                              ),
+                                            ),
+                                            Switch(
+                                              value: t.fx.highPassHz > 0,
+                                              onChanged: (v) {
+                                                setState(() {
+                                                  t.fx = TrackFx(
+                                                    lowDb: t.fx.lowDb,
+                                                    midDb: t.fx.midDb,
+                                                    highDb: t.fx.highDb,
+                                                    highPassHz: v ? 200 : 0,
+                                                  );
+                                                });
+                                                _repo.saveFx(t.id, t.fx);
+                                              },
+                                            ),
+                                          ],
+                                        ),
+                                        band(
+                                          l10n.mixLow,
+                                          t.fx.lowDb,
+                                          (f) => f.lowDb,
+                                          (f, v) => TrackFx(
+                                            lowDb: v,
+                                            midDb: f.midDb,
+                                            highDb: f.highDb,
+                                            highPassHz: f.highPassHz,
+                                          ),
+                                        ),
+                                        band(
+                                          l10n.mixMid,
+                                          t.fx.midDb,
+                                          (f) => f.midDb,
+                                          (f, v) => TrackFx(
+                                            lowDb: f.lowDb,
+                                            midDb: v,
+                                            highDb: f.highDb,
+                                            highPassHz: f.highPassHz,
+                                          ),
+                                        ),
+                                        band(
+                                          l10n.mixHigh,
+                                          t.fx.highDb,
+                                          (f) => f.highDb,
+                                          (f, v) => TrackFx(
+                                            lowDb: f.lowDb,
+                                            midDb: f.midDb,
+                                            highDb: v,
+                                            highPassHz: f.highPassHz,
+                                          ),
+                                        ),
+                                      ],
+                                    );
+                                  },
+                                ),
                                 Row(
                                   children: [
                                     OutlinedButton.icon(
@@ -621,7 +744,7 @@ class _MixScreenState extends ConsumerState<MixScreen> {
                                       },
                                       child: const Text(
                                         'Supprimer la piste',
-                                        style: TextStyle(color: Colors.red),
+                                        style: const TextStyle(color: AppColors.error),
                                       ),
                                     ),
                                   ],

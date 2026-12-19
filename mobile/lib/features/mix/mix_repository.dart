@@ -61,6 +61,7 @@ class MixTrackRow {
   List<MixClipRow> clips;
   List<AutomationPoint> volumeAutomation;
   List<AutomationPoint> panAutomation;
+  TrackFx fx;
   MixTrackRow({
     required this.id,
     required this.projectId,
@@ -73,6 +74,7 @@ class MixTrackRow {
     this.clips = const [],
     this.volumeAutomation = const [],
     this.panAutomation = const [],
+    this.fx = const TrackFx(),
   });
   factory MixTrackRow.fromJson(Map<String, dynamic> j) {
     final clips = ((j['clips'] as List?) ?? [])
@@ -92,6 +94,7 @@ class MixTrackRow {
         volAuto.add(p);
       }
     }
+    final fxRow = j['fx'] as Map<String, dynamic>?;
     return MixTrackRow(
       id: j['id'] as String,
       projectId: j['project_id'] as String,
@@ -104,6 +107,9 @@ class MixTrackRow {
       clips: clips,
       volumeAutomation: volAuto,
       panAutomation: panAuto,
+      fx: fxRow != null && fxRow['params'] != null
+          ? TrackFx.fromDb((fxRow['params'] as Map).cast<String, dynamic>())
+          : const TrackFx(),
     );
   }
   Map<String, dynamic> toDb() => {
@@ -133,7 +139,8 @@ class MixProject {
 
 class MixRepository {
   static const _projectSelect = 'id, track_id, name, '
-      'tracks:mix_tracks(*, clips:mix_clips(*), auto:mix_automation(*))';
+      'tracks:mix_tracks(*, clips:mix_clips(*), auto:mix_automation(*), '
+      'fx:mix_fx(params))';
 
   Future<MixProject> fetch(String projectId) async {
     final row = await supabase
@@ -234,6 +241,10 @@ class MixRepository {
 
   Future<void> deleteClip(String id) =>
       supabase.from('mix_clips').delete().eq('id', id);
+
+  Future<void> saveFx(String trackId, TrackFx fx) => supabase
+      .from('mix_fx')
+      .upsert({'track_id': trackId, 'params': fx.toDb()});
 
   Future<void> saveAutomation({
     required String trackId,

@@ -4,7 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/widgets/app_drawer.dart';
 import '../../core/format.dart';
+import '../../core/theme/app_colors.dart';
+import '../../core/widgets/cover.dart';
+import '../../core/widgets/states.dart';
 import 'setlists_repository.dart';
 
 final setlistsProvider = FutureProvider<List<Setlist>>(
@@ -44,10 +48,14 @@ class _SetlistsScreenState extends ConsumerState<SetlistsScreen> {
   Widget build(BuildContext context) {
     final setlists = ref.watch(setlistsProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Setlists')),
+      drawer: const AppDrawer(),
+      appBar: AppBar(
+        leading: const MenuButton(),
+        title: const Text('Setlists'),
+      ),
       body: setlists.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Erreur : $e')),
+        error: (e, _) => Center(child: ErrorBox(message: 'Erreur : $e')),
         data: (list) => ListView(
           padding: const EdgeInsets.all(16),
           children: [
@@ -58,7 +66,7 @@ class _SetlistsScreenState extends ConsumerState<SetlistsScreen> {
                     controller: _name,
                     decoration: const InputDecoration(
                       labelText: 'Nom de la setlist',
-                      border: OutlineInputBorder(),
+                      prefixIcon: Icon(Icons.playlist_add),
                     ),
                     onSubmitted: (_) => _create(),
                   ),
@@ -71,11 +79,23 @@ class _SetlistsScreenState extends ConsumerState<SetlistsScreen> {
               ],
             ),
             const SizedBox(height: 16),
-            if (list.isEmpty) const Text('Aucune setlist pour l’instant.'),
+            if (list.isEmpty)
+              const EmptyState(
+                icon: Icons.playlist_play,
+                message: 'Aucune setlist pour l’instant.',
+              ),
             for (final s in list)
               Card(
+                margin: const EdgeInsets.only(bottom: 10),
                 child: ListTile(
-                  title: Text(s.name),
+                  leading: const IconBadge(
+                    icon: Icons.playlist_play,
+                    color: AppColors.primary,
+                  ),
+                  title: Text(
+                    s.name,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
                   subtitle: Text(
                     'créée le ${frDate(s.createdAt.substring(0, 10))}',
                   ),

@@ -15,6 +15,9 @@ import 'package:go_router/go_router.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../../core/theme/app_colors.dart';
+import '../../core/widgets/states.dart';
+
 import '../../core/audio_edit.dart';
 import '../../core/format.dart';
 import '../../core/tempo.dart';
@@ -383,7 +386,7 @@ class _EditScreenState extends ConsumerState<EditScreen> {
             child: Text(
               'Pas de tempo renseigné sur ce morceau : plages en secondes.',
               style: Theme.of(context).textTheme.bodySmall!
-                  .copyWith(color: Colors.orange),
+                  .copyWith(color: AppColors.primary),
             ),
           ),
       ],
@@ -589,7 +592,7 @@ class _EditScreenState extends ConsumerState<EditScreen> {
               ],
               if (_error != null) ...[
                 const SizedBox(height: 12),
-                Text(_error!, style: const TextStyle(color: Colors.red)),
+                ErrorBox(message: _error!),
               ],
             ],
           );

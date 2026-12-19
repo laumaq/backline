@@ -83,3 +83,13 @@ String slugify(String input) {
   final trimmed = slug.length > 60 ? slug.substring(0, 60) : slug;
   return trimmed.isEmpty ? 'track' : trimmed;
 }
+
+/// Formate une taille en octets (ex. 12,4 Mo).
+String fmtBytes(int bytes) {
+  if (bytes < 1024) return '$bytes o';
+  if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} Ko';
+  if (bytes < 1024 * 1024 * 1024) {
+    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} Mo';
+  }
+  return '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(2)} Go';
+}

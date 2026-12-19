@@ -6,6 +6,8 @@ import 'dart:async';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../core/notifications.dart';
+
 import '../../core/supabase.dart';
 
 class ChatMessage {
@@ -13,6 +15,7 @@ class ChatMessage {
   final String channel;
   final String? body;
   final String? trackId;
+  final String authorId;
   final String authorName;
   final String createdAt;
   const ChatMessage({
@@ -20,6 +23,7 @@ class ChatMessage {
     required this.channel,
     this.body,
     this.trackId,
+    required this.authorId,
     required this.authorName,
     required this.createdAt,
   });
@@ -28,6 +32,7 @@ class ChatMessage {
     channel: j['channel'] as String,
     body: j['body'] as String?,
     trackId: j['track_id'] as String?,
+    authorId: j['author_id'] as String? ?? '',
     authorName: (j['author'] as Map?)?['name'] as String? ?? '?',
     createdAt: j['created_at'] as String,
   );
@@ -38,7 +43,7 @@ class ChatRepository {
     final rows = await supabase
         .from('chat_messages')
         .select(
-          'id, channel, body, track_id, created_at, '
+          'id, channel, body, track_id, author_id, created_at, '
           'author:members!chat_messages_author_id_fkey(name)',
         )
         .eq('channel', channel)
@@ -51,7 +56,7 @@ class ChatRepository {
 
   Stream<List<ChatMessage>> watch(String channel) {
     final controller = StreamController<List<ChatMessage>>();
-    late RealtimeChannel ch;
+    RealtimeChannel? ch;
     controller.onListen = () async {
       controller.add(await fetch(channel));
       ch = supabase
@@ -71,7 +76,7 @@ class ChatRepository {
           )
           .subscribe();
     };
-    controller.onCancel = () => supabase.removeChannel(ch);
+    controller.onCancel = () { final c = ch; if (c != null) supabase.removeChannel(c); };
     return controller.stream;
   }
 
@@ -80,13 +85,24 @@ class ChatRepository {
     required String authorId,
     String? body,
     String? trackId,
-  }) =>
-      supabase.from('chat_messages').insert({
-        'channel': channel,
-        'author_id': authorId,
-        'body': body,
-        'track_id': trackId,
-      });
+  }) async {
+    await supabase.from('chat_messages').insert({
+      'channel': channel,
+      'author_id': authorId,
+      'body': body,
+      'track_id': trackId,
+    });
+    // Notification aux autres membres (respecte leurs préférences).
+    try {
+      await notify(
+        'chat',
+        trackId != null ? 'Nouveau message sur un morceau' : 'Nouveau message chat',
+        body?.substring(0, body!.length > 140 ? 140 : body.length),
+        trackId != null ? '/tracks/$trackId' : '/chat',
+        actorId: authorId,
+      );
+    } catch (_) {}
+  }
 
   /// Marque le canal comme lu pour un membre (badge « non lus »).
   Future<void> markRead(String channel, String memberId) => supabase
