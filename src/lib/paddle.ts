@@ -53,6 +53,7 @@ export function verifyPaddleSignature(
   rawBody: string,
   signatureHeader: string | null,
   secret: string,
+  maxAgeSec = 300,
 ): boolean {
   if (!signatureHeader) return false;
   const parts = Object.fromEntries(
@@ -64,6 +65,11 @@ export function verifyPaddleSignature(
   const ts = parts.ts;
   const h1 = parts.h1;
   if (!ts || !h1) return false;
+  // anti-replay : le timestamp doit être récent
+  const tsNum = Number(ts);
+  if (!Number.isFinite(tsNum) || Math.abs(Date.now() / 1000 - tsNum) > maxAgeSec) {
+    return false;
+  }
   const expected = createHmac("sha256", secret)
     .update(`${ts}.${rawBody}`)
     .digest("hex");

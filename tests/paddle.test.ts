@@ -10,7 +10,7 @@ import {
 
 const SECRET = "test-webhook-secret";
 
-function sign(body: string, ts = "1700000000"): string {
+function sign(body: string, ts = String(Math.floor(Date.now() / 1000))): string {
   const h1 = createHmac("sha256", SECRET).update(`${ts}.${body}`).digest("hex");
   return `ts=${ts},h1=${h1}`;
 }
@@ -24,6 +24,12 @@ test("verifyPaddleSignature rejette un body modifié", () => {
   const body = JSON.stringify({ event_type: "subscription.created" });
   const other = JSON.stringify({ event_type: "subscription.canceled" });
   assert.equal(verifyPaddleSignature(other, sign(body), SECRET), false);
+});
+
+test("verifyPaddleSignature rejette un vieux timestamp (anti-replay)", () => {
+  const body = JSON.stringify({ event_type: "subscription.created" });
+  const oldTs = String(Math.floor(Date.now() / 1000) - 3600); // il y a 1 h
+  assert.equal(verifyPaddleSignature(body, sign(body, oldTs), SECRET), false);
 });
 
 test("verifyPaddleSignature rejette mauvais secret / header absent / malformé", () => {

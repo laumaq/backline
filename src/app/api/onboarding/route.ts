@@ -3,6 +3,7 @@
 // Body: { group_name, member_name? }  →  { group_id }
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabaseServer";
+import { clientKey, rateLimit } from "@/lib/ratelimit";
 
 function slugify(name: string): string {
   return (
@@ -17,6 +18,10 @@ function slugify(name: string): string {
 }
 
 export async function POST(req: NextRequest) {
+  if (!rateLimit("onboarding:" + clientKey(req), 5, 60_000)) {
+    return NextResponse.json({ error: "trop de requêtes" }, { status: 429 });
+  }
+
   const token = req.headers.get("authorization")?.replace(/^Bearer /i, "");
   if (!token) return NextResponse.json({ error: "token requis" }, { status: 401 });
 
@@ -24,7 +29,8 @@ export async function POST(req: NextRequest) {
     group_name?: string;
     member_name?: string;
   };
-  if (!group_name?.trim()) {
+  const name = group_name?.trim().slice(0, 60);
+  if (!name) {
     return NextResponse.json({ error: "group_name requis" }, { status: 400 });
   }
 
@@ -46,16 +52,16 @@ export async function POST(req: NextRequest) {
   }
 
   // slug unique
-  let slug = slugify(group_name);
+  let slug = slugify(name);
   for (let i = 2; ; i++) {
     const { data: clash } = await supa.from("groups").select("id").eq("slug", slug).maybeSingle();
     if (!clash) break;
-    slug = `${slugify(group_name)}-${i}`;
+    slug = `${slug}-${i}`;
   }
 
   const { data: group, error: gerr } = await supa
     .from("groups")
-    .insert({ name: group_name.trim(), slug, plan: "free" })
+    .insert({ name, slug, plan: "free" })
     .select("id")
     .single();
   if (gerr || !group) return NextResponse.json({ error: gerr?.message ?? "création groupe" }, { status: 500 });

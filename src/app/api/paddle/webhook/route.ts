@@ -3,9 +3,14 @@
 // Secret : PADDLE_WEBHOOK_SECRET (dashboard Paddle → Notifications).
 import { NextRequest, NextResponse } from "next/server";
 import { verifyPaddleSignature, parseSubscriptionEvent, isSubscriptionEvent } from "@/lib/paddle";
+import { clientKey, rateLimit } from "@/lib/ratelimit";
 import { supabaseAdmin } from "@/lib/supabaseServer";
 
 export async function POST(req: NextRequest) {
+  if (!rateLimit("webhook:" + clientKey(req), 60, 60_000)) {
+    return NextResponse.json({ error: "trop de requêtes" }, { status: 429 });
+  }
+
   const secret = process.env.PADDLE_WEBHOOK_SECRET;
   if (!secret) return NextResponse.json({ error: "webhook non configuré" }, { status: 500 });
 

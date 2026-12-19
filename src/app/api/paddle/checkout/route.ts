@@ -3,8 +3,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { PADDLE_API_BASE, PADDLE_PRICES, paddleApiKey } from "@/lib/paddle";
 import { supabaseAdmin } from "@/lib/supabaseServer";
+import { clientKey, rateLimit } from "@/lib/ratelimit";
 
 export async function POST(req: NextRequest) {
+  if (!rateLimit("checkout:" + clientKey(req), 10, 60_000)) {
+    return NextResponse.json({ error: "trop de requêtes" }, { status: 429 });
+  }
+
   let apiKey: string;
   try {
     apiKey = paddleApiKey();
