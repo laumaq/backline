@@ -1,0 +1,200 @@
+// Types des dictionnaires de traduction. Le français (locales/fr.ts) est
+// la source : `Messages` en dérive, les autres locales doivent la respecter.
+
+export type Messages = {
+  nav: {
+    tracks: string;
+    setlists: string;
+    tasks: string;
+    planning: string;
+    chat: string;
+    record: string;
+    upload: string;
+    notifications: string;
+    partitions: string;
+    metro: string;
+    tuner: string;
+  };
+  metro: {
+    title: string;
+    bpm: string;
+    beatsPerBar: string;
+    start: string;
+    stop: string;
+    tap: string;
+  };
+  tuner: {
+    title: string;
+    start: string;
+    stop: string;
+    listening: string;
+    waiting: string;
+    cents: string;
+  };
+  mix: {
+    title: string;
+    projects: string;
+    newProject: string;
+    addTrack: string;
+    addClip: string;
+    deleteTrack: string;
+    deleteProject: string;
+    volume: string;
+    pan: string;
+    eq: string;
+    low: string;
+    mid: string;
+    high: string;
+    highpass: string;
+    preview: string;
+    rendering: string;
+    download: string;
+    publish: string;
+    publishing: string;
+    published: string;
+    empty: string;
+    trackLabel: string;
+    startSec: string;
+    offsetSec: string;
+    fadeIn: string;
+    fadeOut: string;
+    save: string;
+    clipFrom: string;
+    back: string;
+    errorDecode: string;
+  };
+  partitions: {
+    title: string;
+    file: string;
+    titlePh: string;
+    noTrack: string;
+    allTracks: string;
+    tagsPh: string;
+    empty: string;
+    open: string;
+    createdOn: string;
+    deleteConfirm: string;
+    noFile: string;
+    trackFilter: string;
+  };
+  common: {
+    loading: string;
+    add: string;
+    cancel: string;
+    delete: string;
+    exportIcs: string;
+    markRead: string;
+    markAllRead: string;
+  };
+  kinds: {
+    rehearsal: string;
+    concert: string;
+    jam: string;
+    other: string;
+  };
+  notif: {
+    title: string;
+    prefs: string;
+    saving: string;
+    modeLabel: string;
+    typesLabel: string;
+    inbox: string;
+    unread: string;
+    empty: string;
+    modes: { immediate: string; hourly: string; daily: string };
+    types: { comment: string; task: string; event: string; poll: string; chat: string };
+    typeIcons: { comment: string; task: string; event: string; poll: string; chat: string };
+  };
+  home: {
+    title: string;
+    search: string;
+    filterStatus: string;
+    filterTag: string;
+    allStatuses: string;
+    allTags: string;
+    error: string; // "Erreur : {msg}"
+    empty: string;
+    uploadFirst: string;
+    versions: string; // "{count} version(s)"
+    latest: string;
+    recordedOn: string; // "Enregistré le"
+    comments: string; // "Commentaires →"
+    prevVersions: string; // "Voir les {count} version(s) précédente(s)"
+    capo: string; // "capo {n}"
+    statuses: {
+      draft: string;
+      in_progress: string;
+      validated: string;
+      set_ready: string;
+    };
+  };
+  tasks: {
+    title: string;
+    all: string;
+    todo: string;
+    inProgress: string;
+    done: string;
+    filterAssignee: string;
+    allMembers: string;
+    newTask: string;
+    desc: string;
+    unassigned: string;
+    noTrack: string;
+    due: string;
+    nextStatus: string; // "Passer à : {status}"
+    createdOn: string; // "créé le"
+    noTasks: string;
+    newTaskPrefix: string; // "Nouvelle tâche :"
+  };
+  chat: {
+    title: string;
+    general: string;
+    empty: string;
+    placeholder: string;
+    send: string;
+  };
+  setlists: {
+    title: string;
+    namePh: string;
+    create: string;
+    empty: string;
+    createdOn: string; // "Créée le"
+  };
+  planning: {
+    title: string;
+    addRehearsal: string;
+    addConcert: string;
+    addEvent: string;
+    titleOpt: string;
+    name: string;
+    place: string;
+    notes: string;
+    noSetlist: string;
+    recurrence: string;
+    recNone: string;
+    recDaily: string;
+    recWeekly: string;
+    recMonthly: string;
+    endMode: string;
+    endCount: string;
+    endUntil: string;
+    endForever: string;
+    occurrences: string;
+    eventType: string;
+    attendance: string;
+    allPresent: string;
+    attendanceSummary: string; // "{yes} oui · {maybe} peut-être · {no} absents"
+    present: string;
+    maybe: string;
+    absent: string;
+    deleteSeriesConfirm: string;
+    showPast: string;
+    hidePast: string;
+    pastItem: string; // "{count} date(s) passée(s)"
+    addPoll: string;
+    pollQuestion: string;
+    deletePollConfirm: string;
+    setlistLink: string;
+    recurrent: string;
+  };
+};
