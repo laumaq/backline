@@ -46,3 +46,10 @@ next-env.d.ts
 .env.local
 .env*.local
 docker-data/
+
+# artefacts de build Flutter
+mobile/android/build/
+mobile/android/.gradle/
+mobile/.metadata
+mobile/.dart_tool/
+mobile/build/
