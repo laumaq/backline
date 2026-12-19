@@ -32,6 +32,7 @@ services:
       - ./supabase/init/zz-03-grants.sql:/docker-entrypoint-initdb.d/zz-03-grants.sql:ro
       - ./supabase/tenants.sql:/docker-entrypoint-initdb.d/zz-04-tenants.sql:ro
       - ./supabase/vidange.sql:/docker-entrypoint-initdb.d/zz-05-vidange.sql:ro
+      - ./supabase/auth_hook.sql:/docker-entrypoint-initdb.d/zz-06-auth-hook.sql:ro
     ports:
       - "5432:5432"
     healthcheck:
@@ -66,6 +67,9 @@ services:
       GOTRUE_SMTP_USER: ${SMTP_USER:-}
       GOTRUE_SMTP_PASS: ${SMTP_PASS:-}
       GOTRUE_MAILER_URLPATHS_CONFIRMATION: /auth/v1/verify
+      # hook custom access token (injecte group_id dans le JWT)
+      GOTRUE_HOOK_CUSTOM_ACCESS_TOKEN_ENABLED: "true"
+      GOTRUE_HOOK_CUSTOM_ACCESS_TOKEN_URI: pg-functions://postgres/public/custom_access_token_hook
 
   rest:
     image: postgrest/postgrest:v12.2.12

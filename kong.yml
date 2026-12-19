@@ -7,7 +7,7 @@ services:
     url: http://gotrue:9999/
     routes:
       - name: auth
-        paths: [/auth]
+        paths: [/auth/v1, /auth]
         strip_path: true
     plugins:
       - name: cors

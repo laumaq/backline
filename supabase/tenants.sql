@@ -100,10 +100,12 @@ begin
     'mix_fx','availability_polls','poll_votes','notification_prefs','notifications','partitions','groups']
   loop
     execute format('drop policy if exists "%s tenant read" on %I', t, t);
+    -- isolation stricte : un utilisateur authentifié ne voit que SON groupe
+    -- (le portail web historique reste servi par les policies "anon all")
     if t = 'groups' then
-      execute format('create policy "groups tenant read" on groups for select to authenticated using (id = my_group_id() or id = ''00000000-0000-0000-0000-000000000001'')');
+      execute format('create policy "groups tenant read" on groups for select to authenticated using (id = my_group_id())');
     else
-      execute format('create policy "%s tenant read" on %I for select to authenticated using (group_id = my_group_id() or group_id = ''00000000-0000-0000-0000-000000000001'')', t, t);
+      execute format('create policy "%s tenant read" on %I for select to authenticated using (group_id = my_group_id())', t, t);
     end if;
     if t <> 'groups' then
       execute format('drop policy if exists "%s tenant write" on %I', t, t);
