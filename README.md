@@ -36,7 +36,9 @@ mobile dans `docs/APP_FLUTTER.md`.
 Paiement par Paddle (voir [docs/PAIEMENT.md](docs/PAIEMENT.md)) : Pro à 8 €/mois
 ou 80 €/an par groupe, sans publicité. La checklist de mise en production —
 TVA, domaine, webhook live, état de chaque brique — est dans
-[docs/LAUNCH.md](docs/LAUNCH.md). Landing publique : `/landing`, tarifs : `/pricing`.
+[docs/LAUNCH.md](docs/LAUNCH.md). Landing publique : `/landing`, tarifs : `/pricing`. Guide utilisateur :
+[docs/USER_GUIDE.md](docs/USER_GUIDE.md), publication mobile :
+[docs/STORES.md](docs/STORES.md).
 
 ## Développement
 
