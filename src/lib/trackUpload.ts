@@ -30,13 +30,29 @@ export async function uploadTrack(
 ): Promise<string | null> {
   const path = `${slugify(meta.title)}/${crypto.randomUUID()}-${slugify(meta.fileName)}`;
 
-  const { data: signed } = await supabase.storage
-    .from("tracks")
-    .createSignedUploadUrl(path);
-
-  if (!signed?.signedUrl) {
-    return "Impossible de préparer l'upload (bucket privé non configuré ?).";
+  // Barrière serveur : type de fichier + taille + quota vérifiés avant signature
+  const { data: sessionData } = await supabase.auth.getSession();
+  const signRes = await fetch("/api/upload/signed", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...(sessionData.session?.access_token
+        ? { Authorization: `Bearer ${sessionData.session.access_token}` }
+        : {}),
+    },
+    body: JSON.stringify({
+      bucket: "tracks",
+      path,
+      fileName: meta.fileName,
+      contentType: meta.contentType || "application/octet-stream",
+      sizeBytes: meta.file.size,
+    }),
+  });
+  const signBody = await signRes.json();
+  if (!signRes.ok || !signBody.signedUrl) {
+    return signBody.error ?? "Upload refusé (type, taille ou quota).";
   }
+  const signed = { signedUrl: signBody.signedUrl };
 
   const xhr = new XMLHttpRequest();
   const sent: boolean = await new Promise((resolve) => {
@@ -63,6 +79,7 @@ export async function uploadTrack(
     offset_sec: meta.offsetSec ?? 0,
     beats_per_bar: meta.beatsPerBar ?? 4,
     structure: meta.structure ?? [],
+    size_bytes: meta.file.size,
   }));
   if (dbErr) return dbErr.message;
   return null;
