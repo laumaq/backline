@@ -4,6 +4,7 @@
 // /record.
 // ---------------------------------------------------------------------------
 
+import { from, groupPayload } from "@/lib/group";
 import { supabase } from "./supabase.ts";
 import { slugify } from "./format.ts";
 import type { TrackSection } from "./types.ts";
@@ -51,7 +52,7 @@ export async function uploadTrack(
   if (!sent) return `Échec de l'envoi du fichier (HTTP ${xhr.status}).`;
   onProgress?.(100);
 
-  const { error: dbErr } = await supabase.from("tracks").insert({
+  const { error: dbErr } = await from("tracks").insert(groupPayload("tracks", {
     title: meta.title,
     recording_date: meta.recordingDate,
     file_url: path,
@@ -62,7 +63,7 @@ export async function uploadTrack(
     offset_sec: meta.offsetSec ?? 0,
     beats_per_bar: meta.beatsPerBar ?? 4,
     structure: meta.structure ?? [],
-  });
+  }));
   if (dbErr) return dbErr.message;
   return null;
 }

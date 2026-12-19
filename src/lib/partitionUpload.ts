@@ -4,6 +4,7 @@
 // trackId null = partition sans audio.
 // ---------------------------------------------------------------------------
 
+import { from, groupPayload } from "@/lib/group";
 import { supabase } from "./supabase.ts";
 import { slugify } from "./format.ts";
 
@@ -39,13 +40,13 @@ export async function uploadPartition(
   });
   if (!sent) return `Échec de l'envoi du fichier (HTTP ${xhr.status}).`;
 
-  const { error: dbErr } = await supabase.from("partitions").insert({
+  const { error: dbErr } = await from("partitions").insert(groupPayload("partitions", {
     track_id: meta.trackId,
     title: meta.title,
     file_url: path,
     tags: meta.tags,
     uploaded_by: meta.uploadedBy,
-  });
+  }));
   if (dbErr) return dbErr.message;
   return null;
 }

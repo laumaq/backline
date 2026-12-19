@@ -2,10 +2,11 @@
 
 "use client";
 
+import { from } from "@/lib/group";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { supabase } from "@/lib/supabase";
+
 import { uploadTrack } from "@/lib/trackUpload";
 import { fmtDuration } from "@/lib/format";
 import { TRACK_STATUSES } from "@/lib/types";
@@ -48,8 +49,7 @@ export default function RecordPage() {
   const wakeRef = useRef<WakeLockSentinel | null>(null);
 
   useEffect(() => {
-    supabase
-      .from("tracks")
+    from("tracks")
       .select("title")
       .then(({ data }) => {
         if (data) setTitles([...new Set(data.map((t) => t.title))].sort());

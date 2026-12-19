@@ -2,10 +2,11 @@
 
 "use client";
 
+import { from, groupPayload } from "@/lib/group";
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
-import { supabase } from "@/lib/supabase";
+
 import { fmtDuration, frDate } from "@/lib/format";
 import { Setlist, SetlistItem, Track } from "@/lib/types";
 
@@ -26,8 +27,7 @@ export default function SetlistDetailPage() {
   const [copied, setCopied] = useState(false);
 
   const load = async () => {
-    const { data: sl, error: e1 } = await supabase
-      .from("setlists")
+    const { data: sl, error: e1 } = await from("setlists")
       .select("id, name, created_at")
       .eq("id", id)
       .single();
@@ -38,8 +38,7 @@ export default function SetlistDetailPage() {
     }
     setSetlist(sl as Setlist);
 
-    const { data: its, error: e2 } = await supabase
-      .from("setlist_items")
+    const { data: its, error: e2 } = await from("setlist_items")
       .select(
         `id, setlist_id, track_id, position, notes, key_signature, capo,
          track:tracks!setlist_items_track_id_fkey(id, title, recording_date, file_url, status, duration)`
@@ -49,8 +48,7 @@ export default function SetlistDetailPage() {
     if (e2) setError(e2.message);
     else setItems((its as unknown as SetlistItem[]) || []);
 
-    const { data: trs, error: e3 } = await supabase
-      .from("tracks")
+    const { data: trs, error: e3 } = await from("tracks")
       .select("id, title, recording_date, file_url, status, version_label, duration")
       .order("recording_date", { ascending: false });
     if (e3) setError(e3.message);
@@ -71,7 +69,7 @@ export default function SetlistDetailPage() {
     setItems(ordered);
     await Promise.all(
       ordered.map((it, i) =>
-        supabase.from("setlist_items").update({ position: i }).eq("id", it.id)
+        from("setlist_items").update({ position: i }).eq("id", it.id)
       )
     );
   };
@@ -87,9 +85,8 @@ export default function SetlistDetailPage() {
 
   const addTrack = async () => {
     if (!addTrackId) return;
-    const { data, error: err } = await supabase
-      .from("setlist_items")
-      .insert({ setlist_id: id, track_id: addTrackId, position: items.length })
+    const { data, error: err } = await from("setlist_items")
+      .insert(groupPayload("setlist_items", { setlist_id: id, track_id: addTrackId, position: items.length }))
       .select(
         `id, setlist_id, track_id, position, notes, key_signature, capo,
          track:tracks!setlist_items_track_id_fkey(id, title, recording_date, file_url, status, duration)`
@@ -103,14 +100,14 @@ export default function SetlistDetailPage() {
   };
 
   const removeItem = async (itemId: string) => {
-    await supabase.from("setlist_items").delete().eq("id", itemId);
+    await from("setlist_items").delete().eq("id", itemId);
     const remaining = items.filter((it) => it.id !== itemId);
     await persistOrder(remaining);
   };
 
   const saveNotes = async (itemId: string) => {
     const notes = (notesDraft[itemId] ?? "").trim() || null;
-    await supabase.from("setlist_items").update({ notes }).eq("id", itemId);
+    await from("setlist_items").update({ notes }).eq("id", itemId);
     setItems(items.map((it) => (it.id === itemId ? { ...it, notes } : it)));
   };
 
@@ -118,8 +115,7 @@ export default function SetlistDetailPage() {
     const key = (keyDraft[itemId] ?? "").trim() || null;
     const capoRaw = (capoDraft[itemId] ?? "").trim();
     const capo = capoRaw ? Number(capoRaw) : null;
-    await supabase
-      .from("setlist_items")
+    await from("setlist_items")
       .update({ key_signature: key, capo })
       .eq("id", itemId);
     setItems(
@@ -129,16 +125,15 @@ export default function SetlistDetailPage() {
 
   const duplicate = async () => {
     if (!setlist) return;
-    const { data: sl, error: e1 } = await supabase
-      .from("setlists")
-      .insert({ name: `${setlist.name} (copie)` })
+    const { data: sl, error: e1 } = await from("setlists")
+      .insert(groupPayload("setlists", { name: `${setlist.name} (copie)` }))
       .select("id")
       .single();
     if (e1 || !sl) {
       setError(e1?.message ?? "Duplication impossible");
       return;
     }
-    const { error: e2 } = await supabase.from("setlist_items").insert(
+    const { error: e2 } = await from("setlist_items").insert(groupPayload("setlist_items", 
       items.map((it, i) => ({
         setlist_id: sl.id,
         track_id: it.track_id,
@@ -146,7 +141,7 @@ export default function SetlistDetailPage() {
         notes: it.notes,
         key_signature: it.key_signature ?? null,
         capo: it.capo ?? null,
-      }))
+      })))
     );
     if (e2) setError(e2.message);
     else router.push(`/setlists/${sl.id}`);

@@ -2,6 +2,7 @@
 
 "use client";
 
+import { from, groupPayload } from "@/lib/group";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
@@ -44,8 +45,7 @@ export default function TasksPage() {
   const [busy, setBusy] = useState(false);
 
   const load = () =>
-    supabase
-      .from("tasks")
+    from("tasks")
       .select(
         `*, assignee:members!tasks_assignee_id_fkey(name), track:tracks!tasks_track_id_fkey(title)`
       )
@@ -60,11 +60,10 @@ export default function TasksPage() {
 
   useEffect(() => {
     load();
-    supabase.from("members").select("id, name").then(({ data }) => {
+    from("members").select("id, name").then(({ data }) => {
       if (data) setMembers(data as Member[]);
     });
-    supabase
-      .from("tracks")
+    from("tracks")
       .select("id, title")
       .order("title")
       .then(({ data }) => {
@@ -88,14 +87,14 @@ export default function TasksPage() {
     if (!title.trim() || busy) return;
     setBusy(true);
     setError(null);
-    const { error: err } = await supabase.from("tasks").insert({
+    const { error: err } = await from("tasks").insert(groupPayload("tasks", {
       title: title.trim(),
       description: description.trim() || null,
       assignee_id: assigneeId || null,
       track_id: trackId || null,
       due_date: dueDate || null,
       status: "todo",
-    });
+    }));
     setBusy(false);
     if (err) {
       setError(err.message);
@@ -118,15 +117,14 @@ export default function TasksPage() {
 
   const cycleStatus = async (t: Task) => {
     const next = NEXT_STATUS[t.status];
-    await supabase
-      .from("tasks")
+    await from("tasks")
       .update({ status: next, updated_at: new Date().toISOString() })
       .eq("id", t.id);
     load();
   };
 
   const remove = async (id: string) => {
-    await supabase.from("tasks").delete().eq("id", id);
+    await from("tasks").delete().eq("id", id);
     load();
   };
 

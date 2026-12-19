@@ -4,6 +4,7 @@
 
 "use client";
 
+import { from } from "@/lib/group";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { loadIdentity, supabase } from "@/lib/supabase";
@@ -31,14 +32,12 @@ export default function NotificationsPage() {
     if (!memberId) return;
     setLoading(true);
     Promise.all([
-      supabase
-        .from("notifications")
+      from("notifications")
         .select("*")
         .eq("member_id", memberId)
         .order("created_at", { ascending: false })
         .limit(100),
-      supabase
-        .from("notification_prefs")
+      from("notification_prefs")
         .select("*")
         .eq("member_id", memberId)
         .maybeSingle(),
@@ -83,16 +82,14 @@ export default function NotificationsPage() {
   }, [me]);
 
   const markRead = async (id: string) => {
-    await supabase
-      .from("notifications")
+    await from("notifications")
       .update({ read_at: new Date().toISOString() })
       .eq("id", id);
     load(me);
   };
 
   const markAllRead = async () => {
-    await supabase
-      .from("notifications")
+    await from("notifications")
       .update({ read_at: new Date().toISOString() })
       .eq("member_id", me)
       .is("read_at", null);
@@ -102,8 +99,7 @@ export default function NotificationsPage() {
   const savePrefs = async (next: NotifPrefs) => {
     setSaving(true);
     setPrefs(next);
-    await supabase
-      .from("notification_prefs")
+    await from("notification_prefs")
       .upsert({ ...next, updated_at: new Date().toISOString() });
     setSaving(false);
   };

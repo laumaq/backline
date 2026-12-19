@@ -4,6 +4,7 @@
 
 "use client";
 
+import { from } from "@/lib/group";
 import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -42,11 +43,10 @@ function PartitionsInner() {
   const load = () => {
     setLoading(true);
     Promise.all([
-      supabase
-        .from("partitions")
+      from("partitions")
         .select("*, track:tracks!partitions_track_id_fkey(title)")
         .order("created_at", { ascending: false }),
-      supabase.from("tracks").select("id, title").order("title"),
+      from("tracks").select("id, title").order("title"),
     ])
       .then(([p, tr]) => {
         setItems((p.data ?? []) as Partition[]);
@@ -114,7 +114,7 @@ function PartitionsInner() {
     if (!window.confirm(t("partitions.deleteConfirm"))) return;
     // Supprime le fichier du bucket puis la ligne.
     await supabase.storage.from("partitions").remove([p.file_url]);
-    await supabase.from("partitions").delete().eq("id", p.id);
+    await from("partitions").delete().eq("id", p.id);
     load();
   };
 

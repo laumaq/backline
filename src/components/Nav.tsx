@@ -1,5 +1,6 @@
 "use client";
 
+import { from } from "@/lib/group";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { loadIdentity, supabase } from "@/lib/supabase";
@@ -13,8 +14,7 @@ export default function Nav() {
     const me = loadIdentity();
     if (!me) return;
     const load = async () => {
-      const { count } = await supabase
-        .from("notifications")
+      const { count } = await from("notifications")
         .select("id", { count: "exact", head: true })
         .eq("member_id", me)
         .is("read_at", null);

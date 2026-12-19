@@ -2,6 +2,7 @@
 
 "use client";
 
+import { from, groupPayload } from "@/lib/group";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { loadIdentity, supabase } from "@/lib/supabase";
@@ -28,8 +29,7 @@ export default function ChatPage() {
   const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    supabase
-      .from("tracks")
+    from("tracks")
       .select("id, title")
       .order("title")
       .then(({ data }) => setTracks((data ?? []) as Track[]));
@@ -37,8 +37,7 @@ export default function ChatPage() {
 
   useEffect(() => {
     const load = () =>
-      supabase
-        .from("chat_messages")
+      from("chat_messages")
         .select(
           "id, channel, body, track_id, created_at, author:members!chat_messages_author_id_fkey(name)"
         )
@@ -69,12 +68,12 @@ export default function ChatPage() {
     const me = loadIdentity();
     if (!body || !me) return;
     setSending(true);
-    await supabase.from("chat_messages").insert({
+    await from("chat_messages").insert(groupPayload("chat_messages", {
       channel,
       author_id: me,
       body,
       track_id: channel.startsWith("track:") ? channel.slice(6) : null,
-    });
+    }));
     notify(
       "chat",
       channel.startsWith("track:") ? t("notif.types.comment") : t("chat.general"),

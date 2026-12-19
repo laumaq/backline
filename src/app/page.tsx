@@ -2,9 +2,10 @@
 
 "use client";
 
+import { from } from "@/lib/group";
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { supabase, trackSignedUrl } from "@/lib/supabase";
+import { trackSignedUrl } from "@/lib/supabase";
 import { frDate } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import { Track, TRACK_STATUSES, statusBadge } from "@/lib/types";
@@ -21,8 +22,7 @@ export default function Home() {
   const [tagFilter, setTagFilter] = useState<string>("all");
 
   useEffect(() => {
-    supabase
-      .from("tracks")
+    from("tracks")
       .select(
         "id, title, recording_date, file_url, status, version_label, key_signature, capo, tags"
       )

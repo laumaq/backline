@@ -2,6 +2,7 @@
 
 "use client";
 
+import { from, groupPayload } from "@/lib/group";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
@@ -108,8 +109,7 @@ export default function TrackPage() {
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const { data } = await supabase
-        .from("tracks")
+      const { data } = await from("tracks")
         .select("id, title, recording_date, file_url, status, version_label, tempo_bpm, offset_sec, beats_per_bar, key_signature, capo, tags, structure")
         .eq("id", id)
         .single();
@@ -119,8 +119,7 @@ export default function TrackPage() {
         trackSignedUrl(data.file_url).then((u) => {
           if (!cancelled) setAudioUrl(u);
         });
-        const { data: vs } = await supabase
-          .from("tracks")
+        const { data: vs } = await from("tracks")
           .select("id, recording_date, version_label")
           .eq("title", data.title)
           .order("recording_date", { ascending: false });
@@ -128,20 +127,18 @@ export default function TrackPage() {
       }
 
       const [{ data: ms }, { data: ts }] = await Promise.all([
-        supabase.from("members").select("id, name"),
-        supabase.from("comment_types").select("id, name"),
+        from("members").select("id, name"),
+        from("comment_types").select("id, name"),
       ]);
       if (cancelled) return;
       setMembers((ms as Member[]) || []);
       setTypes((ts as CommentType[]) || []);
-      const { data: ps } = await supabase
-        .from("partitions")
+      const { data: ps } = await from("partitions")
         .select("*")
         .eq("track_id", id)
         .order("created_at", { ascending: false });
       if (!cancelled) setPartitions((ps as Partition[]) || []);
-      const { data: mxs } = await supabase
-        .from("mix_projects")
+      const { data: mxs } = await from("mix_projects")
         .select("id, name, created_at")
         .eq("track_id", id)
         .order("created_at", { ascending: false });
@@ -153,8 +150,7 @@ export default function TrackPage() {
   }, [id]);
 
   const loadComments = async () => {
-    const { data, error } = await supabase
-      .from("comments")
+    const { data, error } = await from("comments")
       .select(`
         *,
         author:members!comments_author_id_fkey(name),
@@ -531,8 +527,7 @@ export default function TrackPage() {
     setBusy(true);
     setFormError(null);
 
-    const { data: inserted, error } = await supabase
-      .from("comments")
+    const { data: inserted, error } = await from("comments")
       .insert({
         track_id: id,
         author_id: identity,
@@ -556,15 +551,13 @@ export default function TrackPage() {
     ).catch(() => {});
 
     for (const t of draftTypes) {
-      const { error: e1 } = await supabase
-        .from("comment_types_junction")
-        .insert({ comment_id: inserted.id, type_id: t });
+      const { error: e1 } = await from("comment_types_junction")
+        .insert(groupPayload("comment_types_junction", { comment_id: inserted.id, type_id: t }));
       if (e1) console.error("type insert error:", e1);
     }
     for (const r of draftRecipients) {
-      const { error: e2 } = await supabase
-        .from("comment_recipients_junction")
-        .insert({ comment_id: inserted.id, member_id: r });
+      const { error: e2 } = await from("comment_recipients_junction")
+        .insert(groupPayload("comment_recipients_junction", { comment_id: inserted.id, member_id: r }));
       if (e2) console.error("recipient insert error:", e2);
     }
 
@@ -579,8 +572,7 @@ export default function TrackPage() {
 
   const saveEdit = async () => {
     if (!editingId || !editText.trim()) return;
-    const { error } = await supabase
-      .from("comments")
+    const { error } = await from("comments")
       .update({ content: editText, updated_at: new Date().toISOString() })
       .eq("id", editingId);
     if (error) setFormError(error.message);
@@ -591,15 +583,14 @@ export default function TrackPage() {
 
   const deleteComment = async (cid: string) => {
     if (!window.confirm("Supprimer ce commentaire (et ses réponses) ?")) return;
-    await supabase.from("comments").delete().eq("parent_comment_id", cid);
-    const { error } = await supabase.from("comments").delete().eq("id", cid);
+    await from("comments").delete().eq("parent_comment_id", cid);
+    const { error } = await from("comments").delete().eq("id", cid);
     if (error) setFormError(error.message);
     loadComments();
   };
 
   const toggleResolved = async (c: CommentRow) => {
-    const { error } = await supabase
-      .from("comments")
+    const { error } = await from("comments")
       .update({ resolved: !c.resolved })
       .eq("id", c.id);
     if (error) setFormError(error.message);
@@ -609,7 +600,7 @@ export default function TrackPage() {
   const setTrackStatus = async (value: string) => {
     if (!track) return;
     setTrack({ ...track, status: value });
-    const { error } = await supabase.from("tracks").update({ status: value }).eq("id", id);
+    const { error } = await from("tracks").update({ status: value }).eq("id", id);
     if (error) setFormError(error.message);
   };
 
@@ -635,14 +626,12 @@ export default function TrackPage() {
     let error: { message: string } | null = null;
     if (applyToAllVersions) {
       // Toutes les versions portant l'ancien titre suivent le renommage
-      const res = await supabase
-        .from("tracks")
+      const res = await from("tracks")
         .update({ title: newTitle })
         .eq("title", oldTitle);
       error = res.error;
     } else {
-      const res = await supabase
-        .from("tracks")
+      const res = await from("tracks")
         .update({ title: newTitle })
         .eq("id", id);
       error = res.error;
@@ -654,8 +643,7 @@ export default function TrackPage() {
     if (!track || savingStructure) return false;
     setSavingStructure(true);
     setStructureError(null);
-    const { error } = await supabase
-      .from("tracks")
+    const { error } = await from("tracks")
       .update({ structure: sections })
       .eq("id", id);
     setSavingStructure(false);
@@ -734,9 +722,8 @@ export default function TrackPage() {
   const newMixProject = async () => {
     const me = loadIdentity();
     const name = `Mix ${new Date().toISOString().substring(0, 16).replace("T", " ")}`;
-    const { data, error } = await supabase
-      .from("mix_projects")
-      .insert({ track_id: id, name, author_id: me || null })
+    const { data, error } = await from("mix_projects")
+      .insert(groupPayload("mix_projects", { track_id: id, name, author_id: me || null }))
       .select("id")
       .single();
     if (!error && data) router.push(`/mix/${data.id}`);
@@ -774,8 +761,7 @@ export default function TrackPage() {
     setTrack(next);
     metaRef.current = { bpm: bpm ?? 0, offset, bpb };
     setAxisMode(bpm ? "measure" : "sec");
-    const { error } = await supabase
-      .from("tracks")
+    const { error } = await from("tracks")
       .update({
         tempo_bpm: bpm,
         offset_sec: offset,
@@ -809,8 +795,7 @@ export default function TrackPage() {
     setTrack((t) => (t ? { ...t, tempo_bpm: bpm } : t));
     metaRef.current = { bpm, offset, bpb };
     setAxisMode("measure");
-    await supabase
-      .from("tracks")
+    await from("tracks")
       .update({ tempo_bpm: bpm, offset_sec: offset, beats_per_bar: bpb })
       .eq("id", id);
   };

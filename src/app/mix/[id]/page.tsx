@@ -5,6 +5,7 @@
 
 "use client";
 
+import { from, groupPayload } from "@/lib/group";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
@@ -84,8 +85,7 @@ export default function MixPage() {
   const wavCacheRef = useRef<Map<string, WavData>>(new Map());
 
   const load = useCallback(async () => {
-    const { data, error: e } = await supabase
-      .from("mix_projects")
+    const { data, error: e } = await from("mix_projects")
       .select(
         "id, track_id, name, tracks:mix_tracks(*, clips:mix_clips(*), auto:mix_automation(*), fx:mix_fx(params))"
       )
@@ -113,8 +113,7 @@ export default function MixPage() {
       }))
       .sort((a, b) => a.order - b.order);
     setProject({ id: row.id, track_id: row.track_id, name: row.name, tracks });
-    const { data: st } = await supabase
-      .from("tracks")
+    const { data: st } = await from("tracks")
       .select("id, title")
       .eq("id", row.track_id)
       .single();
@@ -123,8 +122,7 @@ export default function MixPage() {
 
   const loadVersions = useCallback(async () => {
     if (!sourceTrack) return;
-    const { data } = await supabase
-      .from("tracks")
+    const { data } = await from("tracks")
       .select("id, recording_date, version_label, file_url, duration")
       .eq("title", sourceTrack.title)
       .order("recording_date", { ascending: false });
@@ -174,7 +172,7 @@ export default function MixPage() {
   }, [project, versions]);
 
   const saveTrack = async (tr: TrackRow) => {
-    await supabase.from("mix_tracks").upsert({
+    await from("mix_tracks").upsert({
       id: tr.id,
       project_id: tr.project_id,
       label: tr.label,
@@ -187,22 +185,22 @@ export default function MixPage() {
   };
 
   const saveFx = async (trackId: string, fx: TrackFx) => {
-    await supabase.from("mix_fx").upsert({ track_id: trackId, params: fx });
+    await from("mix_fx").upsert({ track_id: trackId, params: fx });
   };
 
   const addTrack = async () => {
     if (!project) return;
     const label = t("mix.trackLabel", { n: project.tracks.length + 1 });
-    await supabase.from("mix_tracks").insert({
+    await from("mix_tracks").insert(groupPayload("mix_tracks", {
       project_id: project.id,
       label,
       order: project.tracks.length,
-    });
+    }));
     await load();
   };
 
   const deleteTrack = async (trackId: string) => {
-    await supabase.from("mix_tracks").delete().eq("id", trackId);
+    await from("mix_tracks").delete().eq("id", trackId);
     if (selectedTrackId === trackId) setSelectedTrackId(null);
     await load();
   };
@@ -210,7 +208,7 @@ export default function MixPage() {
   const deleteProject = async () => {
     if (!project || !sourceTrack) return;
     if (!window.confirm(t("mix.deleteProject"))) return;
-    await supabase.from("mix_projects").delete().eq("id", project.id);
+    await from("mix_projects").delete().eq("id", project.id);
     router.push(`/tracks/${sourceTrack.id}`);
   };
 
@@ -224,17 +222,17 @@ export default function MixPage() {
     if (!Number.isInteger(idx) || idx < 0 || idx >= versions.length) return;
     const v = versions[idx];
     const start = tr.clips.reduce((m, c) => Math.max(m, c.start_sec + clipDurOf(c)), 0);
-    await supabase.from("mix_clips").insert({
+    await from("mix_clips").insert(groupPayload("mix_clips", {
       track_id: tr.id,
       source_track_id: v.id,
       file_url: v.file_url,
       start_sec: start,
-    });
+    }));
     await load();
   };
 
   const saveClip = async (c: ClipRow) => {
-    await supabase.from("mix_clips").upsert({
+    await from("mix_clips").upsert({
       id: c.id,
       track_id: c.track_id,
       source_track_id: c.source_track_id,
@@ -249,7 +247,7 @@ export default function MixPage() {
   };
 
   const deleteClip = async (clipId: string) => {
-    await supabase.from("mix_clips").delete().eq("id", clipId);
+    await from("mix_clips").delete().eq("id", clipId);
     await load();
   };
 
@@ -484,8 +482,7 @@ export default function MixPage() {
                             window.removeEventListener("pointermove", move);
                             window.removeEventListener("pointerup", up);
                             const d = (ev.clientX - startX) / PX_PER_SEC;
-                            void supabase
-                              .from("mix_clips")
+                            void from("mix_clips")
                               .upsert({ ...c, start_sec: Math.max(0, startSec + d) });
                             void load();
                           };

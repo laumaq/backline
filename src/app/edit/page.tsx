@@ -2,10 +2,11 @@
 
 "use client";
 
+import { from } from "@/lib/group";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { supabase, trackSignedUrl } from "@/lib/supabase";
+import { trackSignedUrl } from "@/lib/supabase";
 import { uploadTrack } from "@/lib/trackUpload";
 import { fmt, frDate, slugify } from "@/lib/format";
 import { measureRangeToSeconds } from "@/lib/tempo";
@@ -52,8 +53,7 @@ export default function EditPage() {
   const resultUrlRef = useRef<string | null>(null);
 
   useEffect(() => {
-    supabase
-      .from("tracks")
+    from("tracks")
       .select("id, title, recording_date, file_url, status, version_label, duration, tempo_bpm, offset_sec, beats_per_bar, structure")
       .order("recording_date", { ascending: false })
       .then(({ data, error }) => {

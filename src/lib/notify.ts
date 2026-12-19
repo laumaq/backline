@@ -1,7 +1,8 @@
 // Fan-out DB des notifications : lit membres + préférences, applique la
 // logique pure de notifications.ts et insère les lignes.
 
-import { supabase, loadIdentity } from "./supabase";
+import { from, groupPayload } from "@/lib/group";
+import { loadIdentity } from "./supabase";
 import {
   buildNotifications,
   type NotifType,
@@ -20,14 +21,13 @@ export const notify = async (
   only?: string[]
 ): Promise<void> => {
   const me = loadIdentity();
-  const { data: members } = await supabase.from("members").select("id");
+  const { data: members } = await from("members").select("id");
   if (!members || members.length === 0) return;
   const wanted = only
     ? only.filter((id) => id !== me)
     : (members.map((m) => m.id as string) as string[]);
   if (wanted.length === 0) return;
-  const { data: prefs } = await supabase
-    .from("notification_prefs")
+  const { data: prefs } = await from("notification_prefs")
     .select("member_id, on_comment, on_task, on_event, on_poll, on_chat")
     .in("member_id", wanted);
   const prefsByMember = new Map(
@@ -40,6 +40,6 @@ export const notify = async (
     () => ({ title, body, link })
   );
   if (rows.length > 0) {
-    await supabase.from("notifications").insert(rows);
+    await from("notifications").insert(groupPayload("notifications", rows) as typeof rows);
   }
 };

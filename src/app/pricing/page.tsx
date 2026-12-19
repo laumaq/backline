@@ -31,7 +31,7 @@ const PLANS = [
 ] as const;
 
 export default function PricingPage() {
-  const { t } = useI18n();
+  useI18n();
   const [loading, setLoading] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 

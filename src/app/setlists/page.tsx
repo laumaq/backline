@@ -2,11 +2,12 @@
 
 "use client";
 
+import { from, groupPayload } from "@/lib/group";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useI18n } from "@/lib/i18n";
-import { supabase } from "@/lib/supabase";
+
 import { frDateTime } from "@/lib/format";
 import { Setlist } from "@/lib/types";
 
@@ -20,8 +21,7 @@ export default function SetlistsPage() {
   const [busy, setBusy] = useState(false);
 
   const load = () =>
-    supabase
-      .from("setlists")
+    from("setlists")
       .select("id, name, created_at")
       .order("created_at", { ascending: false })
       .then(({ data, error }) => {
@@ -37,9 +37,8 @@ export default function SetlistsPage() {
   const create = async () => {
     if (!newName.trim() || busy) return;
     setBusy(true);
-    const { data, error: err } = await supabase
-      .from("setlists")
-      .insert({ name: newName.trim() })
+    const { data, error: err } = await from("setlists")
+      .insert(groupPayload("setlists", { name: newName.trim() }))
       .select("id")
       .single();
     setBusy(false);

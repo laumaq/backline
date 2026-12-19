@@ -2,10 +2,11 @@
 
 "use client";
 
+import { from } from "@/lib/group";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { supabase } from "@/lib/supabase";
+
 import { uploadTrack } from "@/lib/trackUpload";
 import { TrackSection, TRACK_STATUSES } from "@/lib/types";
 import { withSectionColors } from "@/lib/structure";
@@ -43,8 +44,7 @@ export default function UploadPage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    supabase
-      .from("tracks")
+    from("tracks")
       .select("title")
       .then(({ data }) => {
         if (data) setTitles([...new Set(data.map((t) => t.title))].sort());
@@ -56,8 +56,7 @@ export default function UploadPage() {
     const selectedTitle = title.trim();
     if (!selectedTitle) return;
 
-    supabase
-      .from("tracks")
+    from("tracks")
       .select("id, recording_date, version_label, tempo_bpm, offset_sec, beats_per_bar, structure")
       .eq("title", selectedTitle)
       .order("recording_date", { ascending: false })

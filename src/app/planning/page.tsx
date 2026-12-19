@@ -4,6 +4,7 @@
 
 "use client";
 
+import { from, groupPayload } from "@/lib/group";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { loadIdentity, supabase } from "@/lib/supabase";
@@ -101,19 +102,17 @@ export default function PlanningPage() {
   const load = () => {
     setLoading(true);
     Promise.all([
-      supabase
-        .from("rehearsals")
+      from("rehearsals")
         .select(
           "*, attendees:rehearsal_attendees(member_id, status, member:members!rehearsal_attendees_member_id_fkey(name)), polls:availability_polls(*, votes:poll_votes(member_id, choice, member:members!poll_votes_member_id_fkey(name)))"
         )
         .order("starts_at", { ascending: true }),
-      supabase
-        .from("events")
+      from("events")
         .select(
           `*, setlist:setlists!events_setlist_id_fkey(name), attendees:event_attendees(member_id, status, member:members!event_attendees_member_id_fkey(name)), polls:availability_polls(*, votes:poll_votes(member_id, choice, member:members!poll_votes_member_id_fkey(name)))`
         )
         .order("starts_at", { ascending: true }),
-      supabase.from("setlists").select("id, name").order("name"),
+      from("setlists").select("id, name").order("name"),
     ])
       .then(([r, e, s]) => {
         setRehearsals((r.data ?? []) as Rehearsal[]);
@@ -178,8 +177,7 @@ export default function PlanningPage() {
     try {
       if (formMode === "rehearsal") {
         const startsAt = new Date(toIso(when));
-        const head = await supabase
-          .from("rehearsals")
+        const head = await from("rehearsals")
           .insert({
             title: title.trim() || null,
             starts_at: toIso(when),
@@ -204,25 +202,25 @@ export default function PlanningPage() {
             endMode === "count" ? parseInt(recCount) || null : null
           );
           for (const d of dates.slice(1)) {
-            await supabase.from("rehearsals").insert({
+            await from("rehearsals").insert(groupPayload("rehearsals", {
               title: title.trim() || null,
               starts_at: d.toISOString(),
               place: place.trim() || null,
               notes: notes.trim() || null,
               kind: "rehearsal",
               series_id: (head.data as { id: string }).id,
-            });
+            }));
           }
         }
       } else {
-        await supabase.from("events").insert({
+        await from("events").insert(groupPayload("events", {
           name: title.trim(),
           starts_at: toIso(when),
           place: place.trim() || null,
           setlist_id: evSetlistId || null,
           notes: notes.trim() || null,
           kind: formMode === "concert" ? "concert" : evKind,
-        });
+        }));
       }
       const label =
         formMode === "rehearsal" ? title.trim() || "Répétition" : title.trim();
@@ -255,7 +253,7 @@ export default function PlanningPage() {
     if (!me) return;
     const table = isEvent ? "event_attendees" : "rehearsal_attendees";
     const fk = isEvent ? "event_id" : "rehearsal_id";
-    await supabase.from(table).upsert(
+    await from(table).upsert(
       { [fk]: id, member_id: me, status },
       { onConflict: `${fk},member_id` }
     );
@@ -272,12 +270,12 @@ export default function PlanningPage() {
     const me = loadIdentity();
     const q = question.trim();
     if (!q) return;
-    await supabase.from("availability_polls").insert({
+    await from("availability_polls").insert(groupPayload("availability_polls", {
       rehearsal_id: item.isEvent ? null : item.id,
       event_id: item.isEvent ? item.id : null,
       question: q,
       created_by: me,
-    });
+    }));
     notify(
       "poll",
       `Sondage : ${q}`,
@@ -292,7 +290,7 @@ export default function PlanningPage() {
   const vote = async (poll: AvailabilityPoll, choice: "yes" | "no" | "maybe") => {
     const me = loadIdentity();
     if (!me) return;
-    await supabase.from("poll_votes").upsert(
+    await from("poll_votes").upsert(
       { poll_id: poll.id, member_id: me, choice },
       { onConflict: "poll_id,member_id" }
     );
@@ -301,7 +299,7 @@ export default function PlanningPage() {
 
   const deletePoll = async (poll: AvailabilityPoll) => {
     if (!window.confirm(t("planning.deletePollConfirm"))) return;
-    await supabase.from("availability_polls").delete().eq("id", poll.id);
+    await from("availability_polls").delete().eq("id", poll.id);
     load();
   };
 
@@ -316,16 +314,15 @@ export default function PlanningPage() {
         t("planning.deleteSeriesConfirm")
       );
     if (item.isEvent) {
-      await supabase.from("events").delete().eq("id", item.id);
+      await from("events").delete().eq("id", item.id);
     } else if (wholeSeries) {
       // Depuis une occurrence, cibler la tête de série (series_id).
       const headId = item.seriesId ?? item.id;
-      await supabase
-        .from("rehearsals")
+      await from("rehearsals")
         .delete()
         .or(`id.eq.${headId},series_id.eq.${headId}`);
     } else {
-      await supabase.from("rehearsals").delete().eq("id", item.id);
+      await from("rehearsals").delete().eq("id", item.id);
     }
     load();
   };
