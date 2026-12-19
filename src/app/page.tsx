@@ -6,10 +6,12 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { supabase, trackSignedUrl } from "@/lib/supabase";
 import { frDate } from "@/lib/format";
-import { Track, TRACK_STATUSES, statusBadge, statusLabel } from "@/lib/types";
+import { useI18n } from "@/lib/i18n";
+import { Track, TRACK_STATUSES, statusBadge } from "@/lib/types";
 import { TrackCardSkeleton } from "@/components/Skeleton";
 
 export default function Home() {
+  const { t } = useI18n();
   const [tracks, setTracks] = useState<Track[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -90,25 +92,25 @@ export default function Home() {
 
   return (
     <main className="max-w-3xl mx-auto p-8 space-y-10">
-        <h1 className="text-3xl font-bold">Morceaux</h1>
+        <h1 className="text-3xl font-bold">{t("home.title")}</h1>
 
         <div className="flex gap-2 flex-wrap items-center">
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Rechercher (titre, tag, tonalité)…"
+            placeholder={t("home.search")}
             className="rounded border px-3 py-1.5 text-sm flex-1 min-w-48 dark:bg-zinc-900 dark:border-zinc-700"
           />
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
             className="rounded border p-1.5 text-sm bg-white dark:bg-zinc-900 dark:border-zinc-700"
-            title="Filtrer par statut"
+            title={t("home.filterStatus")}
           >
-            <option value="all">Tous les statuts</option>
+            <option value="all">{t("home.allStatuses")}</option>
             {TRACK_STATUSES.map((s) => (
               <option key={s.value} value={s.value}>
-                {s.label}
+                {t(`home.statuses.${s.value}`)}
               </option>
             ))}
           </select>
@@ -116,9 +118,9 @@ export default function Home() {
             value={tagFilter}
             onChange={(e) => setTagFilter(e.target.value)}
             className="rounded border p-1.5 text-sm bg-white dark:bg-zinc-900 dark:border-zinc-700"
-            title="Filtrer par tag"
+            title={t("home.filterTag")}
           >
-            <option value="all">Tous les tags</option>
+            <option value="all">{t("home.allTags")}</option>
             {allTags.map((tag) => (
               <option key={tag} value={tag}>
                 {tag}
@@ -138,16 +140,16 @@ export default function Home() {
           </div>
         )}
 
-        {error && <p className="text-red-600">Erreur : {error}</p>}
+        {error && <p className="text-red-600">{t("home.error", { msg: error ?? "" })}</p>}
 
         {!loading && !error && tracks.length === 0 && (
           <div className="rounded-lg border border-dashed p-8 text-center text-zinc-500">
-            <p>Aucun morceau pour l&apos;instant.</p>
+            <p>{t("home.empty")}</p>
             <Link
               href="/upload"
               className="mt-3 inline-block rounded bg-blue-600 px-4 py-2 text-white hover:bg-blue-700"
             >
-              Uploader la première version
+              {t("home.uploadFirst")}
             </Link>
           </div>
         )}
@@ -165,22 +167,22 @@ export default function Home() {
                     <span
                       className={`rounded px-2 py-0.5 text-xs ${statusBadge(latest.status)}`}
                     >
-                      {statusLabel(latest.status)}
+                      {t(`home.statuses.${latest.status}`)}
                     </span>
                   )}
                   <span className="text-xs text-zinc-500">
-                    {versions.length} version{versions.length > 1 ? "s" : ""}
+                    {t("home.versions", { count: versions.length })}
                   </span>
                 </div>
 
                 {/* Version la plus récente en avant */}
                 <div className="rounded-lg border bg-white dark:bg-zinc-900 dark:border-zinc-800 shadow-sm p-4 space-y-2">
                   <p className="text-xs uppercase tracking-wide text-zinc-500">
-                    Dernière version
+                    {t("home.latest")}
                     {latest.version_label ? ` · ${latest.version_label}` : ""}
                   </p>
                   <p className="text-sm text-zinc-500">
-                    Enregistré le {frDate(latest.recording_date)}
+                    {t("home.recordedOn")} {frDate(latest.recording_date)}
                   </p>
                   {(latest.key_signature || latest.capo != null || (latest.tags ?? []).length > 0) && (
                     <div className="flex gap-1 flex-wrap">
@@ -191,7 +193,7 @@ export default function Home() {
                       )}
                       {latest.capo != null && (
                         <span className="rounded bg-zinc-100 px-2 py-0.5 text-xs dark:bg-zinc-800">
-                          capo {latest.capo}
+                          {t("home.capo", { n: latest.capo ?? 0 })}
                         </span>
                       )}
                       {(latest.tags ?? []).map((tag) => (
@@ -214,7 +216,7 @@ export default function Home() {
                       href={`/tracks/${latest.id}`}
                       className="text-blue-600 hover:underline text-sm whitespace-nowrap"
                     >
-                      Commentaires →
+                      {t("home.comments")}
                     </Link>
                   </div>
                 </div>
@@ -223,9 +225,7 @@ export default function Home() {
                 {versions.length > 1 && (
                   <details className="rounded-lg border bg-zinc-50 dark:bg-zinc-900/50 dark:border-zinc-800 p-3">
                     <summary className="cursor-pointer text-sm text-zinc-600 dark:text-zinc-300 select-none">
-                      Voir les {versions.length - 1} version
-                      {versions.length - 1 > 1 ? "s" : ""} précédente
-                      {versions.length - 1 > 1 ? "s" : ""}
+                      {t("home.prevVersions", { count: versions.length - 1 })}
                     </summary>
                     <div className="mt-3 space-y-3">
                       {versions.slice(1).map((v) => {
@@ -236,7 +236,7 @@ export default function Home() {
                             className="rounded border bg-white dark:bg-zinc-900 dark:border-zinc-800 p-3 space-y-2"
                           >
                             <p className="text-sm text-zinc-500">
-                              Enregistré le {frDate(v.recording_date)}
+                              {t("home.recordedOn")} {frDate(v.recording_date)}
                               {v.version_label ? ` · ${v.version_label}` : ""}
                             </p>
                             <div className="flex items-center gap-4">
@@ -249,7 +249,7 @@ export default function Home() {
                                 href={`/tracks/${v.id}`}
                                 className="text-blue-600 hover:underline text-sm whitespace-nowrap"
                               >
-                                Commentaires →
+                                {t("home.comments")}
                               </Link>
                             </div>
                           </div>

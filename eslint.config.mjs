@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Artefacts Flutter (build android/ios/web) — pas du code source linté.
+    "mobile/**",
   ]),
 ]);
 

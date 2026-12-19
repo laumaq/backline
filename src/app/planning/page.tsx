@@ -8,9 +8,13 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { loadIdentity, supabase } from "@/lib/supabase";
 import { buildIcs } from "@/lib/ics";
+import { useI18n } from "@/lib/i18n";
+import { notify } from "@/lib/notify";
+import { myChoice, tallyVotes } from "@/lib/polls";
 import { expandRecurrence, type RecurrenceRule } from "@/lib/recurrence";
 import {
   Attendee,
+  AvailabilityPoll,
   Event,
   EventKind,
   EVENT_KIND_LABELS,
@@ -65,10 +69,12 @@ type AgendaItem = {
   seriesId: string | null;
   recurrence: string | null;
   attendees: Attendee[];
+  polls: AvailabilityPoll[];
   isEvent: boolean;
 };
 
 export default function PlanningPage() {
+  const { t } = useI18n();
   const [rehearsals, setRehearsals] = useState<Rehearsal[]>([]);
   const [events, setEvents] = useState<Event[]>([]);
   const [setlists, setSetlists] = useState<Setlist[]>([]);
@@ -98,13 +104,13 @@ export default function PlanningPage() {
       supabase
         .from("rehearsals")
         .select(
-          "*, attendees:rehearsal_attendees(member_id, status, member:members!rehearsal_attendees_member_id_fkey(name))"
+          "*, attendees:rehearsal_attendees(member_id, status, member:members!rehearsal_attendees_member_id_fkey(name)), polls:availability_polls(*, votes:poll_votes(member_id, choice, member:members!poll_votes_member_id_fkey(name)))"
         )
         .order("starts_at", { ascending: true }),
       supabase
         .from("events")
         .select(
-          `*, setlist:setlists!events_setlist_id_fkey(name), attendees:event_attendees(member_id, status, member:members!event_attendees_member_id_fkey(name))`
+          `*, setlist:setlists!events_setlist_id_fkey(name), attendees:event_attendees(member_id, status, member:members!event_attendees_member_id_fkey(name)), polls:availability_polls(*, votes:poll_votes(member_id, choice, member:members!poll_votes_member_id_fkey(name)))`
         )
         .order("starts_at", { ascending: true }),
       supabase.from("setlists").select("id, name").order("name"),
@@ -122,7 +128,7 @@ export default function PlanningPage() {
   };
 
   useEffect(() => {
-    load();
+    queueMicrotask(load);
     const ch1 = supabase
       .channel("rehearsals")
       .on(
@@ -139,9 +145,27 @@ export default function PlanningPage() {
         () => load()
       )
       .subscribe();
+    const ch3 = supabase
+      .channel("availability_polls")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "availability_polls" },
+        () => load()
+      )
+      .subscribe();
+    const ch4 = supabase
+      .channel("poll_votes")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "poll_votes" },
+        () => load()
+      )
+      .subscribe();
     return () => {
       supabase.removeChannel(ch1);
       supabase.removeChannel(ch2);
+      supabase.removeChannel(ch3);
+      supabase.removeChannel(ch4);
     };
   }, []);
 
@@ -186,7 +210,7 @@ export default function PlanningPage() {
               place: place.trim() || null,
               notes: notes.trim() || null,
               kind: "rehearsal",
-              series_id: head.id,
+              series_id: (head.data as { id: string }).id,
             });
           }
         }
@@ -200,6 +224,14 @@ export default function PlanningPage() {
           kind: formMode === "concert" ? "concert" : evKind,
         });
       }
+      const label =
+        formMode === "rehearsal" ? title.trim() || "Répétition" : title.trim();
+      notify(
+        "event",
+        `${formMode === "rehearsal" ? "Répétition" : "Événement"} : ${label}`,
+        `${fmtWhen(toIso(when))}${place.trim() ? ` · ${place.trim()}` : ""}`,
+        "/planning"
+      ).catch(() => {});
       setTitle("");
       setWhen("");
       setPlace("");
@@ -230,6 +262,49 @@ export default function PlanningPage() {
     load();
   };
 
+  // ------------------------------------------------------------- sondages
+  const [pollDrafts, setPollDrafts] = useState<Record<string, string>>({});
+  const [addingPollFor, setAddingPollFor] = useState<string | null>(null);
+
+  const itemKey = (i: AgendaItem) => `${i.isEvent ? "e" : "r"}-${i.id}`;
+
+  const createPoll = async (item: AgendaItem, question: string) => {
+    const me = loadIdentity();
+    const q = question.trim();
+    if (!q) return;
+    await supabase.from("availability_polls").insert({
+      rehearsal_id: item.isEvent ? null : item.id,
+      event_id: item.isEvent ? item.id : null,
+      question: q,
+      created_by: me,
+    });
+    notify(
+      "poll",
+      `Sondage : ${q}`,
+      `Sur « ${item.title} » (${fmtWhen(item.starts_at)})`,
+      "/planning"
+    ).catch(() => {});
+    setPollDrafts((d) => ({ ...d, [itemKey(item)]: "" }));
+    setAddingPollFor(null);
+    load();
+  };
+
+  const vote = async (poll: AvailabilityPoll, choice: "yes" | "no" | "maybe") => {
+    const me = loadIdentity();
+    if (!me) return;
+    await supabase.from("poll_votes").upsert(
+      { poll_id: poll.id, member_id: me, choice },
+      { onConflict: "poll_id,member_id" }
+    );
+    load();
+  };
+
+  const deletePoll = async (poll: AvailabilityPoll) => {
+    if (!window.confirm(t("planning.deletePollConfirm"))) return;
+    await supabase.from("availability_polls").delete().eq("id", poll.id);
+    load();
+  };
+
   const deleteItem = async (item: AgendaItem) => {
     const isSeries =
       !item.isEvent &&
@@ -238,15 +313,17 @@ export default function PlanningPage() {
     const wholeSeries =
       isSeries &&
       window.confirm(
-        "Supprimer toute la série récurrente ?\n(Annuler = cette occurrence seule)"
+        t("planning.deleteSeriesConfirm")
       );
     if (item.isEvent) {
       await supabase.from("events").delete().eq("id", item.id);
     } else if (wholeSeries) {
+      // Depuis une occurrence, cibler la tête de série (series_id).
+      const headId = item.seriesId ?? item.id;
       await supabase
         .from("rehearsals")
         .delete()
-        .or(`id.eq.${item.id},series_id.eq.${item.id}`);
+        .or(`id.eq.${headId},series_id.eq.${headId}`);
     } else {
       await supabase.from("rehearsals").delete().eq("id", item.id);
     }
@@ -266,6 +343,7 @@ export default function PlanningPage() {
       seriesId: r.series_id ?? null,
       recurrence: r.recurrence ?? null,
       attendees: r.attendees ?? [],
+      polls: (r.polls ?? []) as AvailabilityPoll[],
       isEvent: false,
     })),
     ...events.map((e) => ({
@@ -280,11 +358,12 @@ export default function PlanningPage() {
       seriesId: null,
       recurrence: null,
       attendees: e.attendees ?? [],
+      polls: (e.polls ?? []) as AvailabilityPoll[],
       isEvent: true,
     })),
   ].sort((a, b) => new Date(a.starts_at).getTime() - new Date(b.starts_at).getTime());
 
-  const now = Date.now() - 24 * 3600 * 1000;
+  const [now] = useState(() => Date.now() - 24 * 3600 * 1000);
   const upcoming = items.filter((i) => new Date(i.starts_at).getTime() >= now);
   const past = items.filter((i) => new Date(i.starts_at).getTime() < now);
 
@@ -295,18 +374,22 @@ export default function PlanningPage() {
     // Par défaut tout le monde est présent.
     const summary =
       a.length === 0
-        ? "tous présents (par défaut)"
-        : `${a.filter((x) => x.status === "yes").length} oui · ${a.filter((x) => x.status === "maybe").length} peut-être · ${a.filter((x) => x.status === "no").length} absents`;
+        ? t("planning.allPresent")
+        : t("planning.attendanceSummary", {
+            yes: a.filter((x) => x.status === "yes").length,
+            maybe: a.filter((x) => x.status === "maybe").length,
+            no: a.filter((x) => x.status === "no").length,
+          });
     return (
       <div className="mt-1 flex items-center gap-2 text-xs text-zinc-500">
-        <span>Présence : {summary}</span>
+        <span>{t("planning.attendance")}{summary}</span>
         <span className="ml-auto flex gap-1">
           {(["yes", "maybe", "no"] as const).map((st) => (
             <button
               key={st}
               onClick={() => setMyAttendance(item.isEvent, item.id, st)}
               className={`rounded border px-1.5 py-0.5 ${my === st ? "border-blue-600 text-blue-600" : "dark:border-zinc-700"}`}
-              title={st === "yes" ? "Présent" : st === "maybe" ? "Peut-être" : "Absent"}
+              title={st === "yes" ? t("planning.present") : st === "maybe" ? t("planning.maybe") : t("planning.absent")}
             >
               {st === "yes" ? "✓" : st === "maybe" ? "?" : "✗"}
             </button>
@@ -316,22 +399,113 @@ export default function PlanningPage() {
     );
   };
 
+  const pollSection = (item: AgendaItem) => {
+    const me = loadIdentity();
+    const key = itemKey(item);
+    return (
+      <div className="mt-2 border-t border-zinc-200 dark:border-zinc-800 pt-2 space-y-2">
+        {item.polls.map((p) => {
+          const votes = p.votes ?? [];
+          const tally = tallyVotes(votes);
+          const my = myChoice(votes, me);
+          return (
+            <div key={p.id} className="rounded bg-zinc-50 dark:bg-zinc-800/60 p-2 text-xs">
+              <div className="flex items-center gap-2">
+                <span className="font-medium">🗳 {p.question}</span>
+                <span className="ml-auto text-zinc-500">
+                  {tally.yes} ✓ · {tally.maybe} ? · {tally.no} ✗
+                </span>
+                <button
+                  onClick={() => deletePoll(p)}
+                  className="text-red-500"
+                  title={t("common.delete")}
+                >
+                  🗑
+                </button>
+              </div>
+              {votes.length > 0 && (
+                <div className="mt-1 flex flex-wrap gap-1 text-zinc-500">
+                  {votes.map((v) => (
+                    <span
+                      key={v.member_id}
+                      className="rounded-full border border-zinc-300 dark:border-zinc-700 px-1.5 py-0.5"
+                    >
+                      {v.member?.name ?? "?"} {v.choice === "yes" ? "✓" : v.choice === "maybe" ? "?" : "✗"}
+                    </span>
+                  ))}
+                </div>
+              )}
+              <div className="mt-1 flex gap-1">
+                {(["yes", "maybe", "no"] as const).map((c) => (
+                  <button
+                    key={c}
+                    onClick={() => vote(p, c)}
+                    className={`rounded border px-1.5 py-0.5 ${my === c ? "border-blue-600 text-blue-600" : "dark:border-zinc-700"}`}
+                  >
+                    {c === "yes" ? "✓" : c === "maybe" ? "?" : "✗"}
+                  </button>
+                ))}
+              </div>
+            </div>
+          );
+        })}
+        {addingPollFor === key ? (
+          <div className="flex gap-1">
+            <input
+              autoFocus
+              value={pollDrafts[key] ?? ""}
+              onChange={(e) =>
+                setPollDrafts((d) => ({ ...d, [key]: e.target.value }))
+              }
+              onKeyDown={(e) => {
+                if (e.key === "Enter") createPoll(item, pollDrafts[key] ?? "");
+                if (e.key === "Escape") setAddingPollFor(null);
+              }}
+              placeholder={t("planning.pollQuestion")}
+              className="flex-1 rounded border p-1 text-xs dark:bg-zinc-900 dark:border-zinc-700"
+            />
+            <button
+              onClick={() => createPoll(item, pollDrafts[key] ?? "")}
+              disabled={!(pollDrafts[key] ?? "").trim()}
+              className="rounded bg-blue-600 px-2 py-1 text-white disabled:opacity-50"
+            >
+              OK
+            </button>
+            <button
+              onClick={() => setAddingPollFor(null)}
+              className="rounded border px-2 py-1 dark:border-zinc-700"
+            >
+              ✕
+            </button>
+          </div>
+        ) : (
+          <button
+            onClick={() => setAddingPollFor(key)}
+            className="text-xs text-blue-600 hover:underline"
+          >
+            {t("planning.addPoll")}
+          </button>
+        )}
+      </div>
+    );
+  };
+
   const inputCls =
     "rounded border p-2 dark:bg-zinc-900 dark:border-zinc-700";
 
   return (
     <main className="max-w-3xl mx-auto p-8 space-y-6">
-      <h1 className="text-3xl font-bold">Agenda</h1>
+      <h1 className="text-3xl font-bold">{t("planning.title")}</h1>
       {error && <p className="text-red-600">{error}</p>}
-      {loading && <p className="text-zinc-500">Chargement…</p>}
+      {loading && <p className="text-zinc-500">{t("common.loading")}</p>}
 
       {/* Boutons d'ajout */}
       <div className="flex gap-2">
         {(
           [
-            ["rehearsal", "🔁 + Répétition"],
-            ["concert", "⭐ + Concert"],
-            ["event", "📅 + Événement"],
+            ["rehearsal", t("planning.addRehearsal")],
+            ["concert", t("planning.addConcert")],
+            ["event", t("planning.addEvent")],
           ] as const
         ).map(([mode, label]) => (
           <button
@@ -352,7 +526,7 @@ export default function PlanningPage() {
           <input
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder={formMode === "rehearsal" ? "Titre (opt.)" : "Nom"}
+            placeholder={formMode === "rehearsal" ? t("planning.titleOpt") : t("planning.name")}
             className={inputCls}
           />
           <input
@@ -364,7 +538,7 @@ export default function PlanningPage() {
           <input
             value={place}
             onChange={(e) => setPlace(e.target.value)}
-            placeholder="Lieu"
+            placeholder={t("planning.place")}
             className={inputCls}
           />
           <button
@@ -372,7 +546,7 @@ export default function PlanningPage() {
             disabled={busy || !when || (formMode !== "rehearsal" && !title.trim())}
             className="rounded bg-blue-600 px-4 py-2 text-white disabled:opacity-50"
           >
-            Ajouter
+            {t("common.add")}
           </button>
         </div>
         {formMode === "rehearsal" && (
@@ -382,10 +556,10 @@ export default function PlanningPage() {
               onChange={(e) => setRecurrence(e.target.value as RecurrenceRule)}
               className={inputCls}
             >
-              <option value="none">Sans récurrence</option>
-              <option value="daily">Quotidienne</option>
-              <option value="weekly">Hebdomadaire</option>
-              <option value="monthly">Mensuelle</option>
+              <option value="none">{t("planning.recNone")}</option>
+              <option value="daily">{t("planning.recDaily")}</option>
+              <option value="weekly">{t("planning.recWeekly")}</option>
+              <option value="monthly">{t("planning.recMonthly")}</option>
             </select>
             {recurrence !== "none" && (
               <>
@@ -394,9 +568,9 @@ export default function PlanningPage() {
                   onChange={(e) => setEndMode(e.target.value as typeof endMode)}
                   className={inputCls}
                 >
-                  <option value="count">Nombre d'occurrences</option>
-                  <option value="until">Jusqu'à une date</option>
-                  <option value="forever">Sans fin (52 sem.)</option>
+                  <option value="count">{t("planning.endCount")}</option>
+                  <option value="until">{t("planning.endUntil")}</option>
+                  <option value="forever">{t("planning.endForever")}</option>
                 </select>
                 {endMode === "count" && (
                   <input
@@ -405,7 +579,7 @@ export default function PlanningPage() {
                     value={recCount}
                     onChange={(e) => setRecCount(e.target.value)}
                     className={inputCls}
-                    placeholder="Occurrences"
+                    placeholder={t("planning.occurrences")}
                   />
                 )}
                 {endMode === "until" && (
@@ -432,7 +606,7 @@ export default function PlanningPage() {
                   .filter((k) => k !== "rehearsal")
                   .map((k) => (
                     <option key={k} value={k}>
-                      {EVENT_KIND_LABELS[k]}
+                      {t(`kinds.${k}`)}
                     </option>
                   ))}
               </select>
@@ -442,7 +616,7 @@ export default function PlanningPage() {
               onChange={(e) => setEvSetlistId(e.target.value)}
               className={inputCls}
             >
-              <option value="">Aucune setlist</option>
+              <option value="">{t("planning.noSetlist")}</option>
               {setlists.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name}
@@ -454,7 +628,7 @@ export default function PlanningPage() {
         <textarea
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
-          placeholder="Notes"
+          placeholder={t("planning.notes")}
           rows={2}
           className={`w-full rounded border p-2 text-sm dark:bg-zinc-900 dark:border-zinc-700`}
         />
@@ -471,17 +645,17 @@ export default function PlanningPage() {
               <div className="flex-1">
                 <span className="font-medium">{i.title}</span>
                 <span className="ml-2 rounded-full bg-zinc-200 dark:bg-zinc-700 px-2 py-0.5 text-xs">
-                  {EVENT_KIND_LABELS[i.kind] ?? i.kind}
+                  {t(`kinds.${i.kind}`)}
                 </span>
                 {i.recurrence && i.recurrence !== "none" && (
-                  <span className="ml-1" title="Récurrent">🔁</span>
+                  <span className="ml-1" title={t("planning.recurrent")}>🔁</span>
                 )}
                 <div className="text-sm text-zinc-500">
                   {fmtWhen(i.starts_at)}
                   {i.place ? ` · 📍 ${i.place}` : ""}
                   {i.setlistName ? (
                     <>
-                      {" · setlist "}
+                      {" · "}{t("planning.setlistLink")}{" "}
                       <Link
                         href={`/setlists/${i.setlist_id}`}
                         className="text-blue-600 hover:underline"
@@ -493,6 +667,7 @@ export default function PlanningPage() {
                   {i.notes ? ` · ${i.notes}` : ""}
                 </div>
                 {attendanceLine(i)}
+                {pollSection(i)}
               </div>
               <div className="flex flex-col">
                 <button
@@ -500,14 +675,14 @@ export default function PlanningPage() {
                     downloadIcs(i.id, i.title, i.starts_at, i.place, i.notes)
                   }
                   className="text-xs text-zinc-500 hover:text-zinc-900 dark:hover:text-white"
-                  title="Exporter .ics"
+                  title={t("common.exportIcs")}
                 >
                   .ics
                 </button>
                 <button
                   onClick={() => deleteItem(i)}
                   className="text-xs text-red-500"
-                  title="Supprimer"
+                  title={t("common.delete")}
                 >
                   🗑
                 </button>
@@ -524,8 +699,8 @@ export default function PlanningPage() {
             className="text-sm text-zinc-500 hover:text-zinc-900 dark:hover:text-white"
           >
             {showPast
-              ? `Masquer les ${past.length} date(s) passée(s)`
-              : `Voir les ${past.length} date(s) passée(s)`}
+              ? t("planning.hidePast", { count: past.length })
+              : t("planning.showPast", { count: past.length })}
           </button>
           {showPast && (
             <ul className="mt-2 space-y-2 opacity-60">

@@ -5,14 +5,13 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
+import { useI18n } from "@/lib/i18n";
+import { notify } from "@/lib/notify";
 import { frDate, frDateTime } from "@/lib/format";
 import { Member, Task, TaskStatus, Track } from "@/lib/types";
 
-const STATUS_LABELS: Record<TaskStatus, string> = {
-  todo: "À faire",
-  in_progress: "En cours",
-  done: "Fait",
-};
+const statusKey = (s: TaskStatus) =>
+  s === "todo" ? "todo" : s === "in_progress" ? "inProgress" : "done";
 
 const STATUS_BADGES: Record<TaskStatus, string> = {
   todo: "bg-zinc-200 text-zinc-700",
@@ -27,6 +26,7 @@ const NEXT_STATUS: Record<TaskStatus, TaskStatus> = {
 };
 
 export default function TasksPage() {
+  const { t } = useI18n();
   const [tasks, setTasks] = useState<Task[]>([]);
   const [members, setMembers] = useState<Member[]>([]);
   const [tracks, setTracks] = useState<Pick<Track, "id" | "title">[]>([]);
@@ -101,6 +101,13 @@ export default function TasksPage() {
       setError(err.message);
       return;
     }
+    notify(
+      "task",
+      `${t("tasks.newTaskPrefix")} ${title.trim()}`,
+      description.trim().slice(0, 140) || null,
+      "/tasks",
+      assigneeId ? [assigneeId] : undefined
+    ).catch(() => {});
     setTitle("");
     setDescription("");
     setAssigneeId("");
@@ -136,7 +143,7 @@ export default function TasksPage() {
 
   return (
     <main className="max-w-3xl mx-auto p-8 space-y-6">
-      <h1 className="text-3xl font-bold">Tâches</h1>
+      <h1 className="text-3xl font-bold">{t("tasks.title")}</h1>
 
       <div className="flex gap-2 flex-wrap text-sm">
         {(["all", "todo", "in_progress", "done"] as const).map((s) => (
@@ -149,16 +156,16 @@ export default function TasksPage() {
                 : "dark:border-zinc-700"
             }`}
           >
-            {s === "all" ? "Toutes" : `${STATUS_LABELS[s]} (${counts[s]})`}
+            {s === "all" ? t("tasks.all") : `${t(`tasks.${statusKey(s)}`)} (${counts[s]})`}
           </button>
         ))}
         <select
           value={assigneeFilter}
           onChange={(e) => setAssigneeFilter(e.target.value)}
           className="rounded border p-1.5 bg-white dark:bg-zinc-900 dark:border-zinc-700"
-          title="Filtrer par assigné"
+          title={t("tasks.filterAssignee")}
         >
-          <option value="all">Tous les membres</option>
+          <option value="all">{t("tasks.allMembers")}</option>
           {members.map((m) => (
             <option key={m.id} value={m.id}>
               {m.name}
@@ -171,14 +178,14 @@ export default function TasksPage() {
         <input
           value={title}
           onChange={(e) => setTitle(e.target.value)}
-          placeholder="Nouvelle tâche (ex. mixer la v3 de Corbo-rageux)"
+          placeholder={t("tasks.newTask")}
           className="w-full rounded border p-2 dark:bg-zinc-900 dark:border-zinc-700"
           onKeyDown={(e) => e.key === "Enter" && create()}
         />
         <textarea
           value={description}
           onChange={(e) => setDescription(e.target.value)}
-          placeholder="Description (optionnel)"
+          placeholder={t("tasks.desc")}
           className="w-full rounded border p-2 text-sm dark:bg-zinc-900 dark:border-zinc-700"
           rows={2}
         />
@@ -188,7 +195,7 @@ export default function TasksPage() {
             onChange={(e) => setAssigneeId(e.target.value)}
             className="rounded border p-2 bg-white dark:bg-zinc-900 dark:border-zinc-700"
           >
-            <option value="">Non assigné</option>
+            <option value="">{t("tasks.unassigned")}</option>
             {members.map((m) => (
               <option key={m.id} value={m.id}>
                 {m.name}
@@ -200,7 +207,7 @@ export default function TasksPage() {
             onChange={(e) => setTrackId(e.target.value)}
             className="rounded border p-2 bg-white dark:bg-zinc-900 dark:border-zinc-700"
           >
-            <option value="">Aucun morceau</option>
+            <option value=""> {t("tasks.noTrack")}</option>
             {tracks.map((t) => (
               <option key={t.id} value={t.id}>
                 {t.title}
@@ -212,7 +219,7 @@ export default function TasksPage() {
             value={dueDate}
             onChange={(e) => setDueDate(e.target.value)}
             className="rounded border p-2 dark:bg-zinc-900 dark:border-zinc-700"
-            title="Échéance"
+            title={t("tasks.due")}
           />
         </div>
         <button
@@ -220,28 +227,28 @@ export default function TasksPage() {
           disabled={busy || !title.trim()}
           className="rounded bg-blue-600 px-4 py-2 text-white disabled:opacity-50"
         >
-          Ajouter
+          {t("common.add")}
         </button>
       </div>
 
       {error && <p className="text-red-600">{error}</p>}
-      {loading && <p className="text-zinc-500">Chargement…</p>}
+      {loading && <p className="text-zinc-500">{t("common.loading")}</p>}
 
       <ul className="space-y-2">
-        {visible.map((t) => (
+        {visible.map((tk) => (
           <li
-            key={t.id}
+            key={tk.id}
             className={`flex items-start gap-3 rounded-lg border bg-white dark:bg-zinc-900 dark:border-zinc-800 p-3 ${
-              t.status === "done" ? "opacity-60" : ""
+              tk.status === "done" ? "opacity-60" : ""
             }`}
           >
             <button
-              onClick={() => cycleStatus(t)}
-              title={`Passer à : ${STATUS_LABELS[NEXT_STATUS[t.status]]}`}
+              onClick={() => cycleStatus(tk)}
+              title={t("tasks.nextStatus", { status: t(`tasks.${statusKey(NEXT_STATUS[tk.status])}`) })}
               className={`mt-0.5 h-5 w-5 shrink-0 rounded-full border ${
-                t.status === "done"
+                tk.status === "done"
                   ? "bg-emerald-500 border-emerald-500"
-                  : t.status === "in_progress"
+                  : tk.status === "in_progress"
                     ? "bg-amber-400 border-amber-400"
                     : "border-zinc-400"
               }`}
@@ -249,48 +256,48 @@ export default function TasksPage() {
             <div className="flex-1">
               <div className="flex items-center gap-2 flex-wrap">
                 <span
-                  className={`font-medium ${t.status === "done" ? "line-through" : ""}`}
+                  className={`font-medium ${tk.status === "done" ? "line-through" : ""}`}
                 >
-                  {t.title}
+                  {tk.title}
                 </span>
                 <span
-                  className={`rounded px-2 py-0.5 text-xs ${STATUS_BADGES[t.status]}`}
+                  className={`rounded px-2 py-0.5 text-xs ${STATUS_BADGES[tk.status]}`}
                 >
-                  {STATUS_LABELS[t.status]}
+                  {t(`tasks.${statusKey(tk.status)}`)}
                 </span>
               </div>
-              {t.description && (
-                <p className="text-sm text-zinc-500 mt-0.5">{t.description}</p>
+              {tk.description && (
+                <p className="text-sm text-zinc-500 mt-0.5">{tk.description}</p>
               )}
               <p className="text-xs text-zinc-500 mt-1">
-                {t.assignee?.name ? `👤 ${t.assignee.name}` : "Non assigné"}
-                {t.track?.title ? (
+                {tk.assignee?.name ? `👤 ${tk.assignee.name}` : t("tasks.unassigned")}
+                {tk.track?.title ? (
                   <>
                     {" · "}
                     <Link
-                      href={t.track_id ? `/tracks/${t.track_id}` : "#"}
+                      href={tk.track_id ? `/tracks/${tk.track_id}` : "#"}
                       className="text-blue-600 hover:underline"
                     >
-                      {t.track.title}
+                      {tk.track.title}
                     </Link>
                   </>
                 ) : null}
-                {t.due_date ? ` · 📅 ${frDate(t.due_date)}` : ""}
-                {" · créé le "}
-                {frDateTime(t.created_at)}
+                {tk.due_date ? ` · 📅 ${frDate(tk.due_date)}` : ""}
+                {" · "}{t("tasks.createdOn")}{" "}
+                {frDateTime(tk.created_at)}
               </p>
             </div>
             <button
-              onClick={() => remove(t.id)}
+              onClick={() => remove(tk.id)}
               className="rounded border px-2 text-xs text-red-600 dark:border-zinc-700"
-              title="Supprimer"
+              title={t("common.delete")}
             >
               ✕
             </button>
           </li>
         ))}
         {!loading && visible.length === 0 && (
-          <p className="text-sm text-zinc-500">Aucune tâche ici.</p>
+          <p className="text-sm text-zinc-500">{t("tasks.noTasks")}</p>
         )}
       </ul>
     </main>

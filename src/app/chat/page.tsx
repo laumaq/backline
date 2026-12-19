@@ -5,6 +5,8 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { loadIdentity, supabase } from "@/lib/supabase";
+import { useI18n } from "@/lib/i18n";
+import { notify } from "@/lib/notify";
 import { Track } from "@/lib/types";
 
 type ChatMessage = {
@@ -17,6 +19,7 @@ type ChatMessage = {
 };
 
 export default function ChatPage() {
+  const { t } = useI18n();
   const [tracks, setTracks] = useState<Track[]>([]);
   const [channel, setChannel] = useState<string>("general");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -42,7 +45,7 @@ export default function ChatPage() {
         .eq("channel", channel)
         .order("created_at", { ascending: true })
         .limit(500)
-        .then(({ data }) => setMessages((data ?? []) as ChatMessage[]));
+        .then(({ data }) => setMessages((data ?? []) as unknown as ChatMessage[]));
     load();
     const ch = supabase
       .channel(`chat-${channel}`)
@@ -72,6 +75,12 @@ export default function ChatPage() {
       body,
       track_id: channel.startsWith("track:") ? channel.slice(6) : null,
     });
+    notify(
+      "chat",
+      channel.startsWith("track:") ? t("notif.types.comment") : t("chat.general"),
+      body.slice(0, 140),
+      channel.startsWith("track:") ? `/tracks/${channel.slice(6)}` : "/chat"
+    ).catch(() => {});
     setInput("");
     setSending(false);
   };
@@ -79,13 +88,13 @@ export default function ChatPage() {
   return (
     <main className="max-w-3xl mx-auto p-8 space-y-4 w-full">
       <div className="flex items-center gap-3">
-        <h1 className="text-3xl font-bold">Chat</h1>
+        <h1 className="text-3xl font-bold">{t("chat.title")}</h1>
         <select
           value={channel}
           onChange={(e) => setChannel(e.target.value)}
           className="rounded border p-2 dark:bg-zinc-900 dark:border-zinc-700"
         >
-          <option value="general">Chat général</option>
+          <option value="general">{t("chat.general")}</option>
           {tracks.map((t) => (
             <option key={t.id} value={`track:${t.id}`}>
               💬 {t.title}
@@ -96,7 +105,7 @@ export default function ChatPage() {
 
       <div className="space-y-2 rounded-lg border p-4 h-[60vh] overflow-y-auto dark:border-zinc-800">
         {messages.length === 0 && (
-          <p className="text-zinc-500">Aucun message pour le moment.</p>
+          <p className="text-zinc-500">{t("chat.empty")}</p>
         )}
         {messages.map((m) => (
           <div key={m.id} className="text-sm">
@@ -124,7 +133,7 @@ export default function ChatPage() {
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && send()}
-          placeholder="Message…"
+          placeholder={t("chat.placeholder")}
           className="flex-1 rounded border p-2 dark:bg-zinc-900 dark:border-zinc-700"
         />
         <button
@@ -132,7 +141,7 @@ export default function ChatPage() {
           disabled={sending || !input.trim()}
           className="rounded bg-blue-600 px-4 py-2 text-white disabled:opacity-50"
         >
-          Envoyer
+          {t("chat.send")}
         </button>
       </div>
     </main>

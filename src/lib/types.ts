@@ -88,6 +88,23 @@ export type Attendee = {
   member?: { name: string } | null;
 };
 
+export type PollVote = {
+  member_id: string;
+  choice: "yes" | "no" | "maybe";
+  member?: { name: string } | null;
+};
+
+export type AvailabilityPoll = {
+  id: string;
+  rehearsal_id: string | null;
+  event_id: string | null;
+  question: string;
+  created_by: string | null;
+  closes_at: string | null;
+  created_at: string;
+  votes?: PollVote[];
+};
+
 export type Rehearsal = {
   id: string;
   title: string | null;
@@ -97,6 +114,7 @@ export type Rehearsal = {
   kind: EventKind;
   created_at: string;
   attendees?: Attendee[];
+  polls?: AvailabilityPoll[];
   series_id?: string | null;
   recurrence?: "none" | "daily" | "weekly" | "monthly" | null;
   recurrence_until?: string | null;
@@ -114,6 +132,40 @@ export type Event = {
   created_at: string;
   setlist?: { name: string } | null;
   attendees?: Attendee[];
+  polls?: AvailabilityPoll[];
+};
+
+export type Partition = {
+  id: string;
+  track_id: string | null;
+  title: string;
+  file_url: string;
+  tags: string[] | null;
+  uploaded_by: string | null;
+  created_at: string;
+  track?: { title: string } | null;
+};
+
+export type NotifPrefs = {
+  member_id: string;
+  mode: "immediate" | "hourly" | "daily";
+  on_comment: boolean;
+  on_task: boolean;
+  on_event: boolean;
+  on_poll: boolean;
+  on_chat: boolean;
+};
+
+export type NotifRow = {
+  id: string;
+  member_id: string;
+  type: "comment" | "task" | "event" | "poll" | "chat";
+  title: string;
+  body: string | null;
+  link: string | null;
+  actor_id: string | null;
+  read_at: string | null;
+  created_at: string;
 };
 
 export type TrackStatus = {

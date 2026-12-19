@@ -1,4 +1,4 @@
-# Plan app Flutter — portail BSA (v2, avec Auth)
+# Plan app Flutter « Backline » — portail du groupe (v2, avec Auth)
 
 Même repo, dossier `mobile/`. Le Next.js reste à la racine (Vercel inchangé).
 Backend 100 % partagé : même projet Supabase (REST + Storage signé + Realtime).
