@@ -78,6 +78,13 @@ export default function LandingPage() {
           .
         </p>
       </section>
+
+      <footer className="max-w-5xl mx-auto px-8 py-8 border-t text-sm text-zinc-500 flex flex-wrap gap-4">
+        <a href="/legal" className="hover:underline">Mentions légales</a>
+        <a href="/privacy" className="hover:underline">Confidentialité (RGPD)</a>
+        <a href="/terms" className="hover:underline">CGU</a>
+        <a href="/pricing" className="hover:underline">Tarifs</a>
+      </footer>
     </main>
   );
 }
