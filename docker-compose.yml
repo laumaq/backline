@@ -31,6 +31,7 @@ services:
       - ./supabase/schema.sql:/docker-entrypoint-initdb.d/zz-02-schema.sql:ro
       - ./supabase/init/zz-03-grants.sql:/docker-entrypoint-initdb.d/zz-03-grants.sql:ro
       - ./supabase/tenants.sql:/docker-entrypoint-initdb.d/zz-04-tenants.sql:ro
+      - ./supabase/vidange.sql:/docker-entrypoint-initdb.d/zz-05-vidange.sql:ro
     ports:
       - "5432:5432"
     healthcheck:
