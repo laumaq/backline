@@ -31,6 +31,13 @@ Guide détaillé (backups, Studio, TLS, mises à jour) : [docs/SELF-HOST.md](doc
 Le schéma complet (idempotent) est dans `supabase/schema.sql`, le plan de l'app
 mobile dans `docs/APP_FLUTTER.md`.
 
+## Lancement du cloud (SaaS)
+
+Paiement par Paddle (voir [docs/PAIEMENT.md](docs/PAIEMENT.md)) : Pro à 8 €/mois
+ou 80 €/an par groupe, sans publicité. La checklist de mise en production —
+TVA, domaine, webhook live, état de chaque brique — est dans
+[docs/LAUNCH.md](docs/LAUNCH.md). Landing publique : `/landing`, tarifs : `/pricing`.
+
 ## Développement
 
 ```bash
