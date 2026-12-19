@@ -24,6 +24,17 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "group_id manquant dans custom_data" }, { status: 400 });
   }
 
+  // Un groupe en Pro offert (fondateur/testeur) ne repasse jamais en free
+  // via un événement Paddle.
+  const { data: group } = await supabaseAdmin()
+    .from("groups")
+    .select("complimentary_pro")
+    .eq("id", sub.groupId)
+    .single();
+  if (group?.complimentary_pro && sub.plan === "free") {
+    return NextResponse.json({ received: true, group: sub.groupId, plan: "pro (offert)" });
+  }
+
   const { error } = await supabaseAdmin()
     .from("groups")
     .update({

@@ -25,6 +25,17 @@ réservé à l'in-app mobile (Play/App Store), comme sur Kindora.
 
 Les IDs actifs sont choisis selon `PADDLE_ENV` dans `src/lib/paddle.ts`.
 
+## Accès Pro offert (fondateur, testeurs)
+
+Un groupe en `plan = 'pro'` **sans** abonnement Paddle est un Pro offert :
+`update groups set plan = 'pro', complimentary_pro = true where id = '...';`
+
+- Jamais purgé par la vidange (réservée aux groupes `free` inactifs 12 mois).
+- Le webhook Paddle ne doit pas repasser ces groupes en `free` : un
+  `subscription.canceled` ne s'applique que si `complimentary_pro = false`
+  (à vérifier côté edge function quand elle passera en prod).
+- Le groupe historique par défaut (`00000000-...-0001`) est déjà en `pro`.
+
 ## Flux
 
 1. Front : Paddle.js + checkout hébergé avec le `price_id` choisi.

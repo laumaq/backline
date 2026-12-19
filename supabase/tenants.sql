@@ -24,6 +24,9 @@ create table if not exists groups (
 alter table groups add column if not exists name text;
 alter table groups add column if not exists slug text;
 alter table groups add column if not exists plan text;
+-- pro offert (fondateur, testeurs) : plan='pro' sans abonnement Paddle.
+-- Non concerné par la vidange (qui ne purge que les groupes free).
+alter table groups add column if not exists complimentary_pro boolean not null default false;
 alter table groups add column if not exists paddle_customer_id text;
 alter table groups add column if not exists paddle_subscription_id text;
 alter table groups add column if not exists storage_bytes bigint;
