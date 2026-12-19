@@ -76,3 +76,38 @@ docker compose up -d --build
   d'auth.
 - La clause de vidange des groupes inactifs (cloud) s'appuie sur `pg_cron`,
   préchargé dans le service `db`.
+
+## Stockage : disque du VPS ou objet S3 (Scaleway)
+
+Par défaut, les fichiers audio/partitions restent sur le disque du VPS
+(volume Docker `supabase-storage`). Si le disque local manque de place,
+ pointez le service `storage` vers un stockage objet S3-compatible, par
+ exemple **Scaleway Object Storage** (UE, ~0,01 €/Go/mois, sans frais de
+ sortie chez Scaleway) :
+
+```yaml
+# docker-compose.yml, service "storage", variables :
+STORAGE_BACKEND: s3
+GLOBAL_S3_BUCKET: backline
+GLOBAL_S3_ENDPOINT: https://s3.fr-par.scw.cloud
+AWS_ACCESS_KEY_ID: <clé Scaleway>
+AWS_SECRET_ACCESS_KEY: <secret Scaleway>
+AWS_DEFAULT_REGION: fr-par
+```
+
+Créez le bucket `backline` (et les prefixes `tracks/` `partitions/`) dans la
+console Scaleway, puis générez une clé API dédiée. Coût indicatif : un groupe
+Pro plein (20 Go) ≈ 0,20 €/mois de stockage.
+
+## Coût indicatif d'un VPS loué
+
+| Élément | Exemple | Prix |
+|---|---|---|
+| VPS (4 vCPU, 8 Go RAM, 80 Go SSD) | Hetzner CX32 / OVH VPS Comfort | ~7-10 €/mois |
+| Stockage objet (si disque insuffisant) | Scaleway Object Storage | ~0,01 €/Go/mois |
+| Nom de domaine | .fr/.app | ~10 €/an |
+| **Total** | | **~8-11 €/mois** |
+
+À comparer à Supabase Cloud (25 $/mois dès le plan Pro) : le self-host sur
+VPS revient moins cher dès quelques groupes payants, et toutes les données
+restent sous ton contrôle (les quotas de `docs/LEGAL.md` s'appliquent aussi).
