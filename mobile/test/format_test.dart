@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:bsa_portail/core/format.dart';
+import 'package:backline/core/format.dart';
 
 void main() {
   test('fmt formate en mm:ss', () {

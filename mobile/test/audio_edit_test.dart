@@ -1,8 +1,8 @@
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:bsa_portail/core/audio_edit.dart';
-import 'package:bsa_portail/core/tempo.dart';
+import 'package:backline/core/audio_edit.dart';
+import 'package:backline/core/tempo.dart';
 
 const sr = 1000; // 1 échantillon = 1 ms
 

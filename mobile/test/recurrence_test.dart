@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:bsa_portail/core/recurrence.dart';
+import 'package:backline/core/recurrence.dart';
 
 void main() {
   final start = DateTime(2026, 12, 15, 20, 0); // mardi

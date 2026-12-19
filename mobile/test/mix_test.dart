@@ -1,8 +1,10 @@
 import 'dart:typed_data';
 
+import 'dart:math' as math;
+
 import 'package:flutter_test/flutter_test.dart';
-import 'package:bsa_portail/core/audio_edit.dart';
-import 'package:bsa_portail/core/mix.dart';
+import 'package:backline/core/audio_edit.dart';
+import 'package:backline/core/mix.dart';
 
 WavData mono(double value, int frames, [int sr = 8000]) =>
     WavData(sr, 1, [Float32List(frames)..fillRange(0, frames, value)]);
@@ -93,4 +95,88 @@ void main() {
     expect(back.frameCount, 800);
     expect(back.channels[0][0], closeTo(0.5 * 0.7071, 1e-2));
   });
+
+// ---------------------------------------------------------------------------
+// M2 : EQ 3 bandes + passe-haut (Biquad RBJ)
+// ---------------------------------------------------------------------------
+
+WavData _sineWav(double freq, int sr, double seconds) {
+  final n = (sr * seconds).round();
+  final ch = Float32List(n);
+  for (var i = 0; i < n; i++) {
+    ch[i] = 0.8 * math.sin(2 * math.pi * freq * i / sr);
+  }
+  return WavData(sr, 1, [ch]);
+}
+
+double _rms(WavData w, [int skip = 0]) {
+  final ch = w.channels[0];
+  var e = 0.0;
+  final from = skip > 0 ? ch.length - skip : 0;
+  for (var i = from; i < ch.length; i++) {
+    e += ch[i] * ch[i];
+  }
+  return math.sqrt(e / (ch.length - from));
+}
+
+MixTrackInput _oneTrack(WavData src, TrackFx fx) => MixTrackInput(
+      label: 't',
+      clips: [MixClipInput(source: src)],
+      fx: fx,
+    );
+
+test('EQ low shelf +6 dB : booste 50 Hz, laisse 1 kHz', () {
+  const sr = 44100;
+  final fx = TrackFx(lowDb: 6);
+  final low = renderMix([_oneTrack(_sineWav(50, sr, 0.3), fx)], sr);
+  final high = renderMix([_oneTrack(_sineWav(1000, sr, 0.3), fx)], sr);
+  final refLow = renderMix([_oneTrack(_sineWav(50, sr, 0.3), const TrackFx())], sr);
+  final refHigh = renderMix([_oneTrack(_sineWav(1000, sr, 0.3), const TrackFx())], sr);
+  // 50 Hz x ~2 (+6 dB), 1 kHz quasi inchangé (±10 %).
+  expect(low.left.sublist(sr ~/ 10).reduce(math.max) / refLow.left.sublist(sr ~/ 10).reduce(math.max), closeTo(2.0, 0.25));
+  expect(high.left.sublist(sr ~/ 10).reduce(math.max) / refHigh.left.sublist(sr ~/ 10).reduce(math.max), closeTo(1.0, 0.1));
+});
+
+test('EQ mid peaking +6 dB à 1 kHz : booste 1 kHz, pas 100 Hz', () {
+  const sr = 44100;
+  final fx = TrackFx(midDb: 6);
+  final at1k = renderMix([_oneTrack(_sineWav(1000, sr, 0.3), fx)], sr);
+  final at100 = renderMix([_oneTrack(_sineWav(100, sr, 0.3), fx)], sr);
+  final ref1k = renderMix([_oneTrack(_sineWav(1000, sr, 0.3), const TrackFx())], sr);
+  final ref100 = renderMix([_oneTrack(_sineWav(100, sr, 0.3), const TrackFx())], sr);
+  expect(at1k.left.sublist(sr ~/ 10).reduce(math.max) / ref1k.left.sublist(sr ~/ 10).reduce(math.max), closeTo(2.0, 0.3));
+  expect(at100.left.sublist(sr ~/ 10).reduce(math.max) / ref100.left.sublist(sr ~/ 10).reduce(math.max), closeTo(1.0, 0.15));
+});
+
+test('EQ high shelf +6 dB : booste 10 kHz', () {
+  const sr = 44100;
+  final fx = TrackFx(highDb: 6);
+  final at10k = renderMix([_oneTrack(_sineWav(10000, sr, 0.3), fx)], sr);
+  final ref = renderMix([_oneTrack(_sineWav(10000, sr, 0.3), const TrackFx())], sr);
+  expect(at10k.left.sublist(sr ~/ 10).reduce(math.max) / ref.left.sublist(sr ~/ 10).reduce(math.max), closeTo(2.0, 0.35));
+});
+
+test('Passe-haut 200 Hz : coupe 50 Hz, garde 1 kHz', () {
+  const sr = 44100;
+  final fx = TrackFx(highPassHz: 200);
+  final low = renderMix([_oneTrack(_sineWav(50, sr, 0.3), fx)], sr);
+  final high = renderMix([_oneTrack(_sineWav(1000, sr, 0.3), fx)], sr);
+  final refLow = renderMix([_oneTrack(_sineWav(50, sr, 0.3), const TrackFx())], sr);
+  final refHigh = renderMix([_oneTrack(_sineWav(1000, sr, 0.3), const TrackFx())], sr);
+  final gLow = low.left.sublist(sr ~/ 10).reduce(math.max) / refLow.left.sublist(sr ~/ 10).reduce(math.max);
+  final gHigh = high.left.sublist(sr ~/ 10).reduce(math.max) / refHigh.left.sublist(sr ~/ 10).reduce(math.max);
+  expect(gLow, lessThan(0.2)); // -14 dB mini à 50 Hz sous la coupure
+  expect(gHigh, closeTo(1.0, 0.05));
+});
+
+test('fx neutre = bit-identique au rendu sans fx', () {
+  const sr = 44100;
+  final src = _sineWav(440, sr, 0.1);
+  final a = renderMix([_oneTrack(src, const TrackFx())], sr);
+  final b = renderMix([_oneTrack(src, const TrackFx(lowDb: 0, highPassHz: 0))], sr);
+  expect(a.left.length, b.left.length);
+  for (var i = 0; i < a.left.length; i++) {
+    expect(a.left[i], b.left[i]);
+  }
+});
 }

@@ -1,7 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:bsa_portail/core/peaks.dart';
+import 'package:backline/core/peaks.dart';
 
 void main() {
   test('computePeaks normalise en 0..1', () {

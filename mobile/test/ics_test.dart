@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:bsa_portail/core/ics.dart';
+import 'package:backline/core/ics.dart';
 
 void main() {
   test('icsEscape échappe ; , \\ et retours à la ligne', () {
@@ -21,7 +21,7 @@ void main() {
     );
     expect(ics.startsWith('BEGIN:VCALENDAR\r\n'), isTrue);
     expect(ics.endsWith('END:VCALENDAR\r\n'), isTrue);
-    expect(ics.contains('UID:abc-123@bsa-portail'), isTrue);
+    expect(ics.contains('UID:abc-123@backline'), isTrue);
     expect(ics.contains('DTSTART:20261210T190000Z'), isTrue);
     expect(ics.contains('DTEND:20261210T220000Z'), isTrue);
     expect(ics.contains('LOCATION:Le Hangar\\; Rue 12'), isTrue);
