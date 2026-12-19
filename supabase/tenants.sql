@@ -1,0 +1,128 @@
+-- ---------------------------------------------------------------------------
+-- Multi-tenant (cloud Backline) : un groupe = un tenant.
+-- Idempotent : safe à rejouer. À exécuter APRÈS base.sql et schema.sql.
+--
+-- Tant que le portail historique tourne en anon, les policies
+-- "anon all" restent actives ; les policies "authenticated" ci-dessous
+-- assurent l'isolation par tenant pour l'app cloud (Auth).
+-- ---------------------------------------------------------------------------
+
+create table if not exists groups (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  slug text unique,
+  plan text not null default 'free' check (plan in ('free', 'pro')),
+  paddle_customer_id text,
+  paddle_subscription_id text,
+  storage_bytes bigint not null default 0,
+  last_activity_at timestamptz not null default now(),
+  deleted_at timestamptz, -- vidange des groupes inactifs (cloud gratuit)
+  created_at timestamptz not null default now()
+);
+alter table groups enable row level security;
+drop policy if exists "groups anon all" on groups;
+create policy "groups anon all" on groups for all to anon using (true) with check (true);
+
+-- groupe par défaut (tenant historique)
+insert into groups (id, name, slug, plan)
+values ('00000000-0000-0000-0000-000000000001', 'Default', 'default', 'pro')
+on conflict (id) do nothing;
+
+-- group_id sur toutes les tables applicatives
+do $$
+declare t text;
+begin
+  foreach t in array array['members','comment_types','tracks','comments',
+    'comment_types_junction','comment_recipients_junction','setlists','setlist_items',
+    'tasks','rehearsals','events','rehearsal_attendees','event_attendees',
+    'chat_messages','chat_reads','mix_projects','mix_tracks','mix_clips','mix_automation',
+    'mix_fx','availability_polls','poll_votes','notification_prefs','notifications','partitions']
+  loop
+    execute format('alter table %I add column if not exists group_id uuid references groups(id) on delete cascade', t);
+  end loop;
+end
+$$;
+
+-- backfill : tout le contenu existant appartient au groupe par défaut
+update members set group_id = '00000000-0000-0000-0000-000000000001' where group_id is null;
+do $$
+declare t text;
+begin
+  foreach t in array array['comment_types','tracks','comments',
+    'comment_types_junction','comment_recipients_junction','setlists','setlist_items',
+    'tasks','rehearsals','events','rehearsal_attendees','event_attendees',
+    'chat_messages','chat_reads','mix_projects','mix_tracks','mix_clips','mix_automation',
+    'mix_fx','availability_polls','poll_votes','notification_prefs','notifications','partitions']
+  loop
+    execute format('update %I set group_id = ''00000000-0000-0000-0000-000000000001'' where group_id is null', t);
+  end loop;
+end
+$$;
+
+-- tenant courant de l'utilisateur authentifié (via members.user_id)
+create or replace function my_group_id() returns uuid
+language sql stable security definer
+as $$
+  select group_id from members where user_id = auth.uid() limit 1
+$$;
+
+-- policies d'isolation par tenant pour le rôle authenticated
+do $$
+declare t text;
+begin
+  foreach t in array array['members','comment_types','tracks','comments',
+    'comment_types_junction','comment_recipients_junction','setlists','setlist_items',
+    'tasks','rehearsals','events','rehearsal_attendees','event_attendees',
+    'chat_messages','chat_reads','mix_projects','mix_tracks','mix_clips','mix_automation',
+    'mix_fx','availability_polls','poll_votes','notification_prefs','notifications','partitions','groups']
+  loop
+    execute format('drop policy if exists "%s tenant read" on %I', t, t);
+    if t = 'groups' then
+      execute format('create policy "groups tenant read" on groups for select to authenticated using (id = my_group_id() or id = ''00000000-0000-0000-0000-000000000001'')');
+    else
+      execute format('create policy "%s tenant read" on %I for select to authenticated using (group_id = my_group_id() or group_id = ''00000000-0000-0000-0000-000000000001'')', t, t);
+    end if;
+    if t <> 'groups' then
+      execute format('drop policy if exists "%s tenant write" on %I', t, t);
+      execute format('create policy "%s tenant write" on %I for all to authenticated using (group_id = my_group_id()) with check (group_id = my_group_id())', t, t);
+    else
+      execute format('drop policy if exists "groups tenant write" on groups');
+      execute format('create policy "groups tenant write" on groups for all to authenticated using (id = my_group_id()) with check (id = my_group_id())');
+    end if;
+  end loop;
+end
+$$;
+
+-- activité du groupe (alimente last_activity_at pour la clause de vidange)
+create or replace function touch_group() returns trigger
+language plpgsql security definer
+as $$
+begin
+  if new.group_id is not null then
+    update groups set last_activity_at = now() where id = new.group_id;
+  end if;
+  return new;
+end
+$$;
+do $$
+declare t text;
+begin
+  foreach t in array array['tracks','comments','setlists','tasks','chat_messages','partitions','rehearsals','events']
+  loop
+    execute format('drop trigger if exists touch_group_%s on %I', t, t);
+    execute format('create trigger touch_group_%s after insert or update on %I for each row execute function touch_group()', t, t);
+  end loop;
+end
+$$;
+
+-- index tenant
+create index if not exists members_group_idx on members (group_id);
+do $$
+declare t text;
+begin
+  foreach t in array array['tracks','comments','setlists','setlist_items','tasks','chat_messages','notifications','partitions','rehearsals','events']
+  loop
+    execute format('create index if not exists %I_group_idx on %I (group_id)', t, t);
+  end loop;
+end
+$$;

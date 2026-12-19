@@ -30,6 +30,7 @@ services:
       - ./supabase/base.sql:/docker-entrypoint-initdb.d/zz-01-base.sql:ro
       - ./supabase/schema.sql:/docker-entrypoint-initdb.d/zz-02-schema.sql:ro
       - ./supabase/init/zz-03-grants.sql:/docker-entrypoint-initdb.d/zz-03-grants.sql:ro
+      - ./supabase/tenants.sql:/docker-entrypoint-initdb.d/zz-04-tenants.sql:ro
     ports:
       - "5432:5432"
     healthcheck:
@@ -202,6 +203,11 @@ services:
     environment:
       NEXT_PUBLIC_SUPABASE_URL: ${SUPABASE_URL:-http://localhost:8000}
       NEXT_PUBLIC_SUPABASE_ANON_KEY: ${ANON_KEY:?ANON_KEY requis}
+      SUPABASE_URL: http://kong:8000
+      SUPABASE_SERVICE_ROLE_KEY: ${SERVICE_ROLE_KEY:?SERVICE_ROLE_KEY requis}
+      PADDLE_API_KEY: ${PADDLE_API_KEY:-}
+      PADDLE_ENV: ${PADDLE_ENV:-sandbox}
+      PADDLE_WEBHOOK_SECRET: ${PADDLE_WEBHOOK_SECRET:-}
       PORT: 3000
       HOSTNAME: 0.0.0.0
     ports:

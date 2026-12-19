@@ -1,0 +1,38 @@
+// Webhook Paddle → met à jour groups.plan (source de vérité = la base,
+// écrite ici côté serveur, jamais par le client).
+// Secret : PADDLE_WEBHOOK_SECRET (dashboard Paddle → Notifications).
+import { NextRequest, NextResponse } from "next/server";
+import { verifyPaddleSignature, parseSubscriptionEvent, isSubscriptionEvent } from "@/lib/paddle";
+import { supabaseAdmin } from "@/lib/supabaseServer";
+
+export async function POST(req: NextRequest) {
+  const secret = process.env.PADDLE_WEBHOOK_SECRET;
+  if (!secret) return NextResponse.json({ error: "webhook non configuré" }, { status: 500 });
+
+  const raw = await req.text();
+  if (!verifyPaddleSignature(raw, req.headers.get("paddle-signature"), secret)) {
+    return NextResponse.json({ error: "signature invalide" }, { status: 401 });
+  }
+
+  const body = JSON.parse(raw);
+  if (!isSubscriptionEvent(body?.event_type ?? "")) {
+    return NextResponse.json({ received: true, ignored: body?.event_type });
+  }
+
+  const sub = parseSubscriptionEvent(body);
+  if (!sub?.groupId) {
+    return NextResponse.json({ error: "group_id manquant dans custom_data" }, { status: 400 });
+  }
+
+  const { error } = await supabaseAdmin()
+    .from("groups")
+    .update({
+      plan: sub.plan,
+      paddle_subscription_id: sub.paddleSubscriptionId,
+      paddle_customer_id: sub.paddleCustomerId,
+    })
+    .eq("id", sub.groupId);
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+
+  return NextResponse.json({ received: true, group: sub.groupId, plan: sub.plan });
+}
