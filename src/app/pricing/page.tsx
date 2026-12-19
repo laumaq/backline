@@ -1,12 +1,11 @@
 // Page /pricing — offres cloud Backline. Le checkout passe par Paddle
-// (merchant of record) via /api/paddle/checkout.
+// (merchant of record) via /api/paddle/checkout. Les price_id viennent du
+// serveur (/api/paddle/prices) selon PADDLE_ENV (sandbox/live).
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useI18n } from "@/lib/i18n";
-
-// groupe par défaut tant que l'onboarding multi-groupe n'est pas en place
-const DEFAULT_GROUP_ID = "00000000-0000-0000-0000-000000000001";
+import { GROUP_ID } from "@/lib/group";
 
 const PLANS = [
   {
@@ -16,10 +15,10 @@ const PLANS = [
     features: ["1 groupe", "5 membres", "20 morceaux", "1 Go de stockage", "Setlists, planning, chat"],
   },
   {
-    id: "pro_monthly",
+    id: "pro",
     name: "Pro",
     price: "8 €/mois",
-    alt: "80 €/an (2 mois offerts)",
+    alt: "ou 80 €/an (2 mois offerts)",
     features: [
       "Membres illimités",
       "20 Go de stockage",
@@ -30,10 +29,20 @@ const PLANS = [
   },
 ] as const;
 
+type Prices = { env: string; prices: { pro_monthly: string; pro_yearly: string } };
+
 export default function PricingPage() {
   useI18n();
+  const [prices, setPrices] = useState<Prices | null>(null);
   const [loading, setLoading] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetch("/api/paddle/prices")
+      .then((r) => r.json())
+      .then(setPrices)
+      .catch(() => setError("Catalogue indisponible"));
+  }, []);
 
   const checkout = async (priceId: string) => {
     setLoading(priceId);
@@ -42,10 +51,11 @@ export default function PricingPage() {
       const res = await fetch("/api/paddle/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ group_id: DEFAULT_GROUP_ID, price_id: priceId }),
+        body: JSON.stringify({ group_id: GROUP_ID, price_id: priceId }),
       });
       const data = await res.json();
       if (!res.ok || !data.checkout_url) throw new Error(data.error ?? "checkout indisponible");
+      // eslint-disable-next-line react-hooks/immutability
       window.location.href = data.checkout_url;
     } catch (e) {
       setError(e instanceof Error ? e.message : "Erreur");
@@ -58,6 +68,11 @@ export default function PricingPage() {
       <h1 className="text-2xl font-semibold mb-2">Backline Cloud</h1>
       <p className="text-zinc-600 dark:text-zinc-400 mb-8">
         Hébergement clé en main pour ton groupe. Sans carte bancaire pour commencer.
+        {prices && (
+          <span className="ml-2 text-xs text-zinc-400">
+            (environnement Paddle : {prices.env})
+          </span>
+        )}
       </p>
       <div className="grid sm:grid-cols-2 gap-4">
         {PLANS.map((p) => (
@@ -75,18 +90,18 @@ export default function PricingPage() {
             ) : (
               <div className="flex flex-col gap-2">
                 <button
-                  disabled={loading !== null}
-                  onClick={() => checkout("pri_01ma6p9w2fyvd0p6m5xt3jrfra")}
+                  disabled={loading !== null || !prices}
+                  onClick={() => prices && checkout(prices.prices.pro_monthly)}
                   className="rounded bg-blue-600 px-3 py-2 text-sm text-white hover:bg-blue-700 disabled:opacity-50"
                 >
-                  {loading === "pri_01ma6p9w2fyvd0p6m5xt3jrfra" ? "…" : "Passer en Pro (mensuel)"}
+                  {loading === prices?.prices.pro_monthly ? "…" : "Passer en Pro (mensuel)"}
                 </button>
                 <button
-                  disabled={loading !== null}
-                  onClick={() => checkout("pri_01ma6p9w8fwpkh8mwcpp2wz8wh")}
+                  disabled={loading !== null || !prices}
+                  onClick={() => prices && checkout(prices.prices.pro_yearly)}
                   className="rounded border px-3 py-2 text-sm hover:bg-zinc-100 dark:hover:bg-zinc-900 disabled:opacity-50"
                 >
-                  {loading === "pri_01ma6p9w8fwpkh8mwcpp2wz8wh" ? "…" : "Passer en Pro (annuel)"}
+                  {loading === prices?.prices.pro_yearly ? "…" : "Passer en Pro (annuel)"}
                 </button>
               </div>
             )}
