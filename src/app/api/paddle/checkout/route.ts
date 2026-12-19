@@ -1,12 +1,16 @@
 // Crée un checkout Paddle (hébergé) pour passer un groupe en Pro.
 // Body: { group_id, price_id }  →  réponse: { checkout_url }
 import { NextRequest, NextResponse } from "next/server";
-import { PADDLE_API_BASE, PADDLE_PRICES } from "@/lib/paddle";
+import { PADDLE_API_BASE, PADDLE_PRICES, paddleApiKey } from "@/lib/paddle";
 import { supabaseAdmin } from "@/lib/supabaseServer";
 
 export async function POST(req: NextRequest) {
-  const apiKey = process.env.PADDLE_API_KEY;
-  if (!apiKey) return NextResponse.json({ error: "paiement non configuré" }, { status: 500 });
+  let apiKey: string;
+  try {
+    apiKey = paddleApiKey();
+  } catch {
+    return NextResponse.json({ error: "paiement non configuré" }, { status: 500 });
+  }
 
   const { group_id, price_id } = (await req.json()) as {
     group_id?: string;
