@@ -19,6 +19,29 @@ create table if not exists groups (
   deleted_at timestamptz, -- vidange des groupes inactifs (cloud gratuit)
   created_at timestamptz not null default now()
 );
+-- défensif : si la table groups existait déjà (créée à la main sans certaines
+-- colonnes), on les ajoute avant l'insert ci-dessous.
+alter table groups add column if not exists name text;
+alter table groups add column if not exists slug text;
+alter table groups add column if not exists plan text;
+alter table groups add column if not exists paddle_customer_id text;
+alter table groups add column if not exists paddle_subscription_id text;
+alter table groups add column if not exists storage_bytes bigint;
+alter table groups add column if not exists last_activity_at timestamptz;
+alter table groups add column if not exists deleted_at timestamptz;
+alter table groups add column if not exists created_at timestamptz;
+create unique index if not exists groups_slug_idx on groups (slug);
+alter table groups alter column plan set default 'free';
+alter table groups alter column storage_bytes set default 0;
+alter table groups alter column last_activity_at set default now();
+alter table groups alter column created_at set default now();
+do $$
+begin
+  alter table groups add constraint groups_plan_check check (plan in ('free', 'pro'));
+exception when duplicate_object then null;
+end
+$$;
+
 alter table groups enable row level security;
 drop policy if exists "groups anon all" on groups;
 create policy "groups anon all" on groups for all to anon using (true) with check (true);
