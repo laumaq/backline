@@ -21,17 +21,19 @@ services:
       POSTGRES_HOST: /var/run/postgresql
     command: >
       postgres
-      -c shared_preload_libraries=pg_cron
+      -c shared_preload_libraries=pg_cron,pg_stat_statements
       -c cron.database_name=postgres
-      -c listen_addresses=''
+      -c listen_addresses='*'
     volumes:
       - db-data:/var/lib/postgresql/data
-      - ./supabase/init:/docker-entrypoint-initdb.d:ro
-      - ./supabase/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./supabase/init/zz-00-init.sh:/docker-entrypoint-initdb.d/zz-00-init.sh:ro
+      - ./supabase/base.sql:/docker-entrypoint-initdb.d/zz-01-base.sql:ro
+      - ./supabase/schema.sql:/docker-entrypoint-initdb.d/zz-02-schema.sql:ro
+      - ./supabase/init/zz-03-grants.sql:/docker-entrypoint-initdb.d/zz-03-grants.sql:ro
     ports:
       - "5432:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -h 127.0.0.1"]
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -91,13 +93,17 @@ services:
       DB_USER: supabase_admin
       DB_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD requis}
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET requis}
+      SECRET_KEY_BASE: ${JWT_SECRET:?JWT_SECRET requis}
       REPLICATION_MODE: RLS
       SECURE_CHANNELS: "true"
       SLOT_NAME: supabase_realtime
       PORT: 4000
+      RLIMIT_NOFILE: 65536
+      APP_NAME: realtime
+      PHX_SERVER: "true"
 
   storage:
-    image: supabase/storage-api:v1.23.0
+    image: supabase/storage-api:v1.98.7
     container_name: backline-storage
     restart: unless-stopped
     depends_on:
@@ -108,8 +114,7 @@ services:
     environment:
       ANON_KEY: ${ANON_KEY:?ANON_KEY requis}
       SERVICE_KEY: ${SERVICE_ROLE_KEY:?SERVICE_ROLE_KEY requis}
-      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET requis}
-      PGRST_JWT_SECRET: ${JWT_SECRET:?JWT_SECRET requis}
+      AUTH_JWT_SECRET: ${JWT_SECRET:?JWT_SECRET requis}
       DATABASE_URL: postgres://supabase_storage_admin:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-postgres}
       FILE_SIZE_LIMIT: ${FILE_SIZE_LIMIT:-209715200}
       STORAGE_BACKEND: file
@@ -134,7 +139,7 @@ services:
       - storage-data:/var/lib/storage:ro
 
   meta:
-    image: supabase/meta:v0.89.0
+    image: supabase/postgres-meta:v0.89.0
     container_name: backline-meta
     restart: unless-stopped
     depends_on:
@@ -149,7 +154,7 @@ services:
       PG_META_DB_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD requis}
 
   kong:
-    image: supabase/kong:2.8.1
+    image: kong:2.8.1
     container_name: backline-kong
     restart: unless-stopped
     depends_on:
@@ -169,7 +174,7 @@ services:
       - "8443:8443/tcp"
 
   studio:
-    image: supabase/studio:20241015-5cf3c99
+    image: supabase/studio:2026.12.14-sha-342e6e2_amd64
     container_name: backline-studio
     restart: unless-stopped
     profiles: ["studio"] # démarrer avec : docker compose --profile studio up -d
@@ -200,7 +205,7 @@ services:
       PORT: 3000
       HOSTNAME: 0.0.0.0
     ports:
-      - "3000:3000"
+      - "${APP_PORT:-3000}:3000"
 
 volumes:
   db-data:

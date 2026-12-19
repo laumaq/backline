@@ -14,17 +14,27 @@ Backline se déploie en une commande avec Docker : la stack Supabase self-hosted
 # 1. Variables d'environnement
 cp .env.example .env
 $EDITOR .env                       # changer POSTGRES_PASSWORD
-./scripts/generate-keys.sh >> .env # génère JWT_SECRET, ANON_KEY, SERVICE_ROLE_KEY
+./scripts/generate-keys.sh >> .env # génère JWT_SECRET, ANON_KEY, SERVICE_ROLE_KEY (HS256)
+# copier aussi ANON_KEY dans NEXT_PUBLIC_SUPABASE_ANON_KEY
 
 # 2. Lancer la stack
 docker compose up -d
+# Si le port 3000 est déjà pris (ex. `next dev` local) :
+APP_PORT=3080 docker compose up -d
 
 # 3. Ouvrir l'app
-#    web : http://localhost:3000   API : http://localhost:8000
+#    web : http://localhost:3000 (ou APP_PORT)   API : http://localhost:8000
 ```
 
-Le schéma applicatif (`supabase/schema.sql`) est appliqué automatiquement au
-premier démarrage de la base (monté dans `/docker-entrypoint-initdb.d`).
+Le schéma est appliqué automatiquement au premier démarrage de la base, dans
+l'ordre : init interne de l'image Postgres → `supabase/init/zz-00-init.sh`
+(rôles applicatifs + stubs auth/storage + pg_cron) → `supabase/base.sql`
+(tables de base) → `supabase/schema.sql` (schéma complémentaire) →
+`supabase/init/zz-03-grants.sql`. Les fichiers montés doivent être lisibles
+par tous (`chmod 644`) sinon les conteneurs (user différent) ne les voient pas.
+
+Testé de bout en bout (déc. 2026) : app web 200, auth (signup + health),
+REST (select/insert), storage (buckets + upload + URL signée), realtime up.
 
 ## Studio (interface admin Supabase, optionnel)
 

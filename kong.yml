@@ -8,63 +8,36 @@ services:
     routes:
       - name: auth
         paths: [/auth]
+        strip_path: true
     plugins:
       - name: cors
   - name: rest
     url: http://rest:3000/
     routes:
       - name: rest
-        paths: [/rest]
+        paths: [/rest/v1]
         strip_path: true
     plugins:
       - name: cors
-      - name: key-auth
-        config:
-          hide_credentials: false
-      - name: acl
-        config:
-          hide_groups_header: true
-          allow: [anon, authenticated]
   - name: realtime
     url: http://realtime:4000/socket/
     routes:
       - name: realtime
-        paths: [/realtime]
+        paths: [/realtime/v1]
         strip_path: true
     plugins:
       - name: cors
-      - name: key-auth
-        config:
-          hide_credentials: false
-      - name: acl
-        config:
-          hide_groups_header: true
-          allow: [anon, authenticated]
   - name: storage
     url: http://storage:5000/
     routes:
       - name: storage
-        paths: [/storage]
+        paths: [/storage/v1]
         strip_path: true
     plugins:
       - name: cors
-      - name: key-auth
-        config:
-          hide_credentials: false
-      - name: acl
-        config:
-          hide_groups_header: true
-          allow: [anon, authenticated]
   - name: meta
     url: http://meta:8080/
     routes:
       - name: meta
         paths: [/meta]
     plugins:
-      - name: key-auth
-        config:
-          hide_credentials: true
-      - name: acl
-        config:
-          hide_groups_header: true
-          allow: [service_role]

@@ -90,7 +90,7 @@ test("LICENSE = AGPL-3.0", () => {
 });
 
 test("fichiers de déploiement présents", () => {
-  for (const f of ["docker-compose.yml", "kong.yml", "Dockerfile", ".dockerignore", ".env.example", "scripts/generate-keys.sh", "supabase/init/00-roles.sql", "docs/SELF-HOST.md", "CONTRIBUTING.md", "CODE_OF_CONDUCT.md", ".github/workflows/ci.yml"]) {
+  for (const f of ["docker-compose.yml", "kong.yml", "Dockerfile", ".dockerignore", ".env.example", "scripts/generate-keys.sh", "supabase/base.sql", "supabase/init/zz-00-init.sh", "supabase/init/zz-03-grants.sql", "docs/SELF-HOST.md", "docs/PAIEMENT.md", "CONTRIBUTING.md", "CODE_OF_CONDUCT.md", ".github/workflows/ci.yml"]) {
     assert.ok(existsSync(join(ROOT, f)), `manquant: ${f}`);
   }
 });

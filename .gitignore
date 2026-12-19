@@ -53,3 +53,6 @@ mobile/android/.gradle/
 mobile/.metadata
 mobile/.dart_tool/
 mobile/build/
+
+# clés JWT self-host (privées)
+/secrets/
