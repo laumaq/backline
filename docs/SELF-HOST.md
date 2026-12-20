@@ -80,24 +80,59 @@ docker compose up -d --build
 ## Stockage : disque du VPS ou objet S3 (Scaleway)
 
 Par défaut, les fichiers audio/partitions restent sur le disque du VPS
-(volume Docker `supabase-storage`). Si le disque local manque de place,
- pointez le service `storage` vers un stockage objet S3-compatible, par
- exemple **Scaleway Object Storage** (UE, ~0,01 €/Go/mois, sans frais de
- sortie chez Scaleway) :
+(`STORAGE_BACKEND: file`, volume Docker `storage-data`). Si le disque local
+manque de place, on branche le service `storage` sur un stockage objet
+S3-compatible européen, par exemple **Scaleway Object Storage**
+(région `fr-par`, ~0,01 €/Go/mois, pas de frais de sortie depuis Scaleway).
+
+### Procédure (validée en local avec un S3-compatible Docker)
+
+1. **Côté Scaleway** : console → Object Storage → créer un bucket `backline`
+   (privé) → créer une clé API dédiée (Access Key + Secret Key).
+2. **Côté serveur** : override Compose (ne touche pas au fichier de base) :
 
 ```yaml
-# docker-compose.yml, service "storage", variables :
-STORAGE_BACKEND: s3
-GLOBAL_S3_BUCKET: backline
-GLOBAL_S3_ENDPOINT: https://s3.fr-par.scw.cloud
-AWS_ACCESS_KEY_ID: <clé Scaleway>
-AWS_SECRET_ACCESS_KEY: <secret Scaleway>
-AWS_DEFAULT_REGION: fr-par
+# docker-compose.s3.yml
+services:
+  storage:
+    environment:
+      STORAGE_BACKEND: s3
+      GLOBAL_S3_BUCKET: backline
+      GLOBAL_S3_ENDPOINT: https://s3.fr-par.scw.cloud
+      GLOBAL_S3_FORCE_PATH_STYLE: "true"   # obligatoire chez Scaleway/MinIO
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:?}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:?}
+      REGION: fr-par
+    volumes: []                            # le volume local n'est plus utilisé
 ```
 
-Créez le bucket `backline` (et les prefixes `tracks/` `partitions/`) dans la
-console Scaleway, puis générez une clé API dédiée. Coût indicatif : un groupe
-Pro plein (20 Go) ≈ 0,20 €/mois de stockage.
+```bash
+echo "S3_ACCESS_KEY=..." >> .env; echo "S3_SECRET_KEY=..." >> .env
+docker compose -f docker-compose.yml -f docker-compose.s3.yml up -d storage
+```
+
+3. **Vérifier** : upload d'un morceau via l'app (passe par
+   `/api/upload/signed`), puis lister le bucket :
+
+```bash
+aws --endpoint-url https://s3.fr-par.scw.cloud s3 ls s3://backline --recursive
+# -> stub/tracks/<morceau>/<uuid>-<fichier>
+```
+
+Validé en local : avec un serveur S3-compatible (SeaweedFS en Docker),
+`STORAGE_BACKEND=s3` + `GLOBAL_S3_FORCE_PATH_STYLE=true`, l'upload signé
+(PUT 200) dépose bien l'objet dans le bucket, et la lecture par URL signée
+reste identique (le backend est transparent pour l'API).
+
+### Points d'attention
+
+- `GLOBAL_S3_FORCE_PATH_STYLE=true` est **obligatoire** avec Scaleway
+  (adressement path-style `endpoint/bucket/obj`), sinon signature invalide.
+- Ne mettez **jamais** les clés S3 dans le dépôt : uniquement dans `.env`.
+- Les quotas d'upload (`docs/LEGAL.md`) continuent de s'appliquer : la
+  barrière `/api/upload/signed` vérifie type/taille/quota avant signature,
+  quel que soit le backend.
+- Coût indicatif : un groupe Pro plein (20 Go) ≈ 0,20 €/mois de stockage.
 
 ## Coût indicatif d'un VPS loué
 
