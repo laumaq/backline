@@ -47,6 +47,8 @@ class AppLocalizations {
   String get drawerAccount => tr('drawer.account');
   String get drawerNotifications => tr('drawer.notifications');
   String get drawerSettings => tr('drawer.settings');
+  String get drawerFinances => tr('drawer.finances');
+  String get financesTitle => tr('finances.title');
   String get drawerLogout => tr('drawer.logout');
   String get drawerFooter => tr('drawer.footer');
 
@@ -150,7 +152,7 @@ const _fr = {
   'drawer.studio': 'Studio', 'drawer.record': 'Enregistrer un morceau',
   'drawer.upload': 'Ajouter un fichier audio', 'drawer.edit': 'Remplacer une section…',
   'drawer.account': 'Compte', 'drawer.notifications': 'Notifications',
-  'drawer.settings': 'Paramètres', 'drawer.logout': 'Se déconnecter',
+  'drawer.settings': 'Paramètres', 'drawer.finances': 'Finances', 'finances.title': 'Finances du groupe', 'drawer.logout': 'Se déconnecter',
   'drawer.footer': 'Backline — gestion de groupe',
   'settings.title': 'Paramètres', 'settings.playback': 'LECTURE',
   'settings.localDl': 'Télécharger les morceaux en local',

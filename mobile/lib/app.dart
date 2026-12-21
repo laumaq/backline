@@ -20,6 +20,7 @@ import 'features/planning/planning_screen.dart';
 import 'features/player/now_playing_screen.dart';
 import 'features/record/record_screen.dart';
 import 'features/tasks/tasks_screen.dart';
+import 'features/finances/finances_screen.dart';
 import 'features/setlists/setlist_detail_screen.dart';
 import 'features/settings/settings_screen.dart';
 import 'features/setlists/setlists_screen.dart';
@@ -126,6 +127,11 @@ class App extends StatelessWidget {
           path: '/partitions',
           pageBuilder: (context, state) =>
               _page(state.pageKey, const PartitionsScreen()),
+        ),
+        GoRoute(
+          path: '/finances',
+          pageBuilder: (context, state) =>
+              _page(state.pageKey, const FinancesScreen()),
         ),
         GoRoute(
           path: '/notifications',
