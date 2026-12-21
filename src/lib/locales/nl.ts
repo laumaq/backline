@@ -13,6 +13,8 @@ const nl: Messages = {
     metro: 'Metronoom',
     tuner: 'Stemmer',
     notifications: "Meldingen",
+    finances: "Financiën",
+    forum: "Forum",
   },
   common: {
     loading: "Laden…",

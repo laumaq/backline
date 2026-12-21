@@ -13,6 +13,8 @@ const it: Messages = {
     metro: 'Metronomo',
     tuner: 'Accordatore',
     notifications: "Notifiche",
+    finances: "Finanze",
+    forum: "Forum",
   },
   common: {
     loading: "Caricamento…",

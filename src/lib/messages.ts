@@ -14,6 +14,8 @@ export type Messages = {
     partitions: string;
     metro: string;
     tuner: string;
+    finances: string;
+    forum: string;
   };
   metro: {
     title: string;

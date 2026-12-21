@@ -35,7 +35,7 @@ individuel français, avec les points encore à compléter listés en bas.
 
 ## À compléter avant le lancement public
 
-- [ ] Numéro de TVA → SIRET dans `/legal` et vérification Paddle live
+- [ ] Renseigner le n° de TVA belge (attribué en franchise) et le n° BCE dans `/legal` ; lancer la vérification Paddle live (KYB)
 - [ ] Héberger `/privacy`, `/terms`, `/legal` sur le domaine public
 - [ ] CNIL : si > seuils, déclaration éventuelle ; désigner un contact RGPD (email déjà en place)
 - [ ] Contrat de sous-traitance signé avec l'hébergeur VPS en self-host (Hetzner/OVH : DPA disponible)

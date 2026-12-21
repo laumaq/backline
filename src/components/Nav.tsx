@@ -74,6 +74,12 @@ export default function Nav() {
         <Link href="/partitions" className={link}>
           {t("nav.partitions")}
         </Link>
+        <Link href="/finances" className={link}>
+          {t("nav.finances")}
+        </Link>
+        <Link href="/forum" className={link}>
+          {t("nav.forum")}
+        </Link>
         <Link href="/notifications" className={`${link} relative`}>
           🔔
           {unread > 0 && (

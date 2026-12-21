@@ -13,6 +13,8 @@ const es: Messages = {
     metro: 'Metrónomo',
     tuner: 'Afinador',
     notifications: "Notificaciones",
+    finances: "Finanzas",
+    forum: "Foro",
   },
   common: {
     loading: "Cargando…",

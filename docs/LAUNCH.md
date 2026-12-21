@@ -1,15 +1,17 @@
 # Checklist de lancement — Backline Cloud (SaaS)
 
-État au 2026-12-19. Deux prérequis légaux/infra bloquent encore la mise en
-production payante : **numéro de TVA** (vérification Paddle live) et **nom de
-domaine** (webhook public + TLS). Tout le reste est prêt et testé en local.
+État au 2026-12-19. Un seul prérequis infra bloque encore la mise en production payante : un **nom
+de domaine** (webhook public + TLS). Le numéro de TVA belge est demandé (en
+régime de franchise < 25 k€ : numéro attribué, pas de déclarations périodiques,
+Paddle gère la TVA des clients en tant que merchant of record). Tout le reste
+est prêt et testé en local.
 
 ## Bloquant — à faire quand la TVA est dispo
 
 | # | Action | Où | Statut |
 |---|---|---|---|
-| 1 | Obtenir un numéro de TVA (SIRET + TVA intracommunautaire) | admin | ⏳ en attente |
-| 2 | Vérification d'entreprise Paddle live (business details + TVA) | dashboard Paddle → Get paid | ⏳ bloqué par #1 |
+| 1 | Numéro de TVA belge (attribué même en franchise < 25 k€, sans déclarations périodiques) | admin — déjà demandé | ✅ |
+| 2 | Vérification d'entreprise Paddle live (KYB : identité + n° entreprise BCE / n° TVA) | dashboard Paddle → Get paid | ⏳ prêt, à lancer |
 | 3 | Réserver un nom de domaine + DNS vers le serveur | registrar | ⏳ en attente |
 | 4 | TLS en terminaison (Caddy/nginx) devant Kong 8000/8443 | serveur | ⏳ bloqué par #3 |
 | 5 | Webhook Paddle live : `https://<domaine>/api/paddle/webhook` + secret `PADDLE_WEBHOOK_SECRET` | dashboard Paddle → Notifications | ⏳ bloqué par #3 |

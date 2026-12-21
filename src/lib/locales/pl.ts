@@ -13,6 +13,8 @@ const pl: Messages = {
     metro: 'Metronom',
     tuner: 'Stroik',
     notifications: "Powiadomienia",
+    finances: "Finanse",
+    forum: "Forum",
   },
   common: {
     loading: "Ładowanie…",
