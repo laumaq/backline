@@ -208,3 +208,23 @@ as $$
   union
   select group_id from public.members where user_id = auth.uid() and group_id is not null
 $$;
+
+-- ---------------------------------------------------------------------------
+-- Policies permettant à un utilisateur Auth de créer/rejoindre un groupe
+-- avec son propre token (sans service role) : /groups, /api/groups,
+-- /api/my-groups côté web.
+-- ---------------------------------------------------------------------------
+drop policy if exists "groups self insert" on groups;
+create policy "groups self insert" on groups for insert to authenticated with check (true);
+
+drop policy if exists "members self insert" on members;
+create policy "members self insert" on members for insert to authenticated with check (user_id = auth.uid());
+
+-- lecture de son propre membre même sans groupe encore rattaché
+drop policy if exists "members self read" on members;
+create policy "members self read" on members for select to authenticated using (user_id = auth.uid());
+
+-- lecture des groupes dont on est membre (multi-groupes)
+drop policy if exists "groups member read" on groups;
+create policy "groups member read" on groups for select to authenticated
+  using (id in (select group_id from public.group_members where user_id = auth.uid()));

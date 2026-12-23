@@ -26,7 +26,9 @@
 ```sql
 -- 1) rejouer tenants.sql (idempotent, vérifié OK sur le cloud en transaction
 --    annulée) : ajoute group_members.user_id + backfill, my_group_ids(),
---    et DEFENSIF members.user_id si absent (erreur 42703 sinon)
+--    policies self-insert/self-read (groups, members, group_members) pour que
+--    /api/my-groups et /api/groups fonctionnent avec le token user (sans
+--    SUPABASE_SERVICE_ROLE_KEY), et DEFENSIF members.user_id si absent
 -- 2) rejouer schema.sql (vérifié OK) : mix_fx, partitions, etc.
 -- 3) rejouer auth_hook.sql (vérifié OK) : hook JWT + my_group_id() v2
 
