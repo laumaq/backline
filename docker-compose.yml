@@ -33,6 +33,8 @@ services:
       - ./supabase/tenants.sql:/docker-entrypoint-initdb.d/zz-04-tenants.sql:ro
       - ./supabase/vidange.sql:/docker-entrypoint-initdb.d/zz-05-vidange.sql:ro
       - ./supabase/auth_hook.sql:/docker-entrypoint-initdb.d/zz-06-auth-hook.sql:ro
+      - ./supabase/community.sql:/docker-entrypoint-initdb.d/zz-07-community.sql:ro
+      - ./supabase/quotas.sql:/docker-entrypoint-initdb.d/zz-08-quotas.sql:ro
     ports:
       - "5432:5432"
     healthcheck:

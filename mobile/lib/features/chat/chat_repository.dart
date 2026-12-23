@@ -6,6 +6,7 @@ import 'dart:async';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../core/group_scope.dart';
 import '../../core/notifications.dart';
 
 import '../../core/supabase.dart';
@@ -86,12 +87,12 @@ class ChatRepository {
     String? body,
     String? trackId,
   }) async {
-    await supabase.from('chat_messages').insert({
+    await supabase.from('chat_messages').insert(await withGroupId({
       'channel': channel,
       'author_id': authorId,
       'body': body,
       'track_id': trackId,
-    });
+    }));
     // Notification aux autres membres (respecte leurs préférences).
     try {
       await notify(
@@ -105,11 +106,11 @@ class ChatRepository {
   }
 
   /// Marque le canal comme lu pour un membre (badge « non lus »).
-  Future<void> markRead(String channel, String memberId) => supabase
+  Future<void> markRead(String channel, String memberId) async => supabase
       .from('chat_reads')
-      .upsert({
+      .upsert(await withGroupId({
         'member_id': memberId,
         'channel': channel,
         'last_read_at': DateTime.now().toIso8601String(),
-      }, onConflict: 'member_id, channel');
+      }), onConflict: 'member_id, channel');
 }

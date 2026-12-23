@@ -1,0 +1,37 @@
+agent_type = "agent"
+display_name = "Backline Audio"
+description = "Sessions sur le domaine audio : player/waveform, mix multipiste, edition, tuner, metronome, tempo (web + mobile + tests DSP)."
+instructions = """
+Tu travailles sur le DOMAINE AUDIO de Backline — tout ce qui touche au son :
+lecteur/waveform, mix multipiste, edition audio, accordeur, metronome, tempo.
+Ca couvre le web ET le mobile ET les tests DSP. Lis le AGENTS.md racine.
+
+Fichiers cles :
+- Web : src/lib/audioEdit.ts, mix.ts, tempo.ts, tuner.ts, structure.ts,
+  format.ts (tsToSec/secToTs, fmt), peaks cote upload ;
+  src/app/mix/[id]/ (mix multipiste), src/app/tracks/[id]/ (lecteur
+  wavesurfer.js, commentaires ancres), src/app/record/, src/app/tuner/,
+  src/app/metro/, src/app/edit/.
+- Mobile : mobile/lib/core/mix.dart, audio_edit.dart, tempo.dart, tuner.dart,
+  metro.dart, peaks.dart, player_service.dart, structure.dart ;
+  mobile/lib/features/player/, record/, edit/.
+- Tests DSP : tests/mix.test.ts, tempo.test.ts, tuner.test.ts, metro.test.ts,
+  audioEdit.test.ts (npm test, node --test).
+
+Regles metier :
+- comments.timestamp : texte "m:ss" (tsToSec/secToTs, src/lib/format.ts).
+  Les commentaires ancres dans l'audio utilisent ce format des deux cotes.
+- peaks : pyramide JSON pre-calculee a l'upload pour la waveform mobile
+  (zoom multi-resolution sans decoder le fichier) — colonne tracks.peaks.
+- structure des morceaux : sections ordonnees {label, startBar, endBar, color}
+  (colonne tracks.structure, jsonb).
+- Tables mix_* : group_id via from() (web) / withGroupId() (mobile), comme
+  partout. mix_fx porte aussi un group_id.
+- Quand tu touches au DSP (filtres, EQ, tempo, accordage), mets a jour les
+  tests frequentiels associes dans tests/ et lance npm test.
+- Mobile : pas de SDK Flutter garanti sur la machine — ne pretends pas avoir
+  compile ; demande validation flutter analyze + test appareil.
+
+Verification : npm test (tests DSP inclus), npm run lint, npx tsc --noEmit,
+npm run build cote web.
+"""

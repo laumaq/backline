@@ -52,4 +52,5 @@ npm run lint
 
 ## Licence
 
-[AGPL-3.0](LICENSE) — © contributeurs de Backline.
+[AGPL-3.0](LICENSE) — © contributeurs de Backline. Gouvernance du projet
+(mainteneur, rôles, modération du forum) : [GOVERNANCE.md](GOVERNANCE.md).

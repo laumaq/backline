@@ -17,7 +17,56 @@ export type Messages = {
     finances: string;
     forum: string;
     login: string;
-    logout: string;
+    signup: string;
+    pricing: string;
+    dashboard: string;
+    myGroups: string;
+  };
+  landing: {
+    heroTitle: string;
+    heroSub: string;
+    ctaSignup: string;
+    ctaLogin: string;
+    ctaOpen: string;
+    featuresTitle: string;
+    footer: string;
+  };
+  auth: {
+    loginTitle: string;
+    signupTitle: string;
+    email: string;
+    password: string;
+    groupName: string;
+    memberName: string;
+    submitLogin: string;
+    submitSignup: string;
+    toSignup: string;
+    toLogin: string;
+    loading: string;
+  };
+  groups: {
+    title: string;
+    subtitle: string;
+    empty: string;
+    emptyCta: string;
+    newGroup: string;
+    createTitle: string;
+    createSub: string;
+    namePh: string;
+    memberPh: string;
+    submit: string;
+    cancel: string;
+    notLinkedTitle: string;
+    notLinkedBody: string;
+    yourUid: string;
+    adminHint: string;
+  };
+  dash: {
+    title: string;
+    subtitle: string;
+    recentTracks: string;
+    noTracks: string;
+    openTracks: string;
   };
   metro: {
     title: string;

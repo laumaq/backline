@@ -1,59 +1,33 @@
 // Scoping tenant côté front : toutes les requêtes passent par from() /
 // groupPayload() pour être automatiquement filtrées par group_id.
-// Le groupe courant est résolu par getGroupId() (session Auth -> groupe de
-// l'utilisateur, persisté en localStorage) ; sans session, repli sur le
-// groupe par défaut (portail historique anon). Côté serveur (routes API),
-// utiliser GROUP_ID comme repli et résoudre le groupe via le token Bearer.
+// Le portail historique (anon) utilise le groupe par défaut ; l'app cloud
+// (auth) filtrera par le groupe de l'utilisateur via la même constante
+// (NEXT_PUBLIC_GROUP_ID ou groupe par défaut).
 import { supabase } from "@/lib/supabase";
-import {
-  getDefaultGroupId,
-  getGroupId,
-  setGroupId,
-  subscribeGroup,
-} from "@/lib/groupId";
+import { TABLES_WITH_GROUP, stampGroupId, setActiveGroup as _setActiveGroup, currentGroupId as _currentGroupId } from "@/lib/groupStamp";
 
-export { getGroupId, setGroupId, subscribeGroup };
+export const GROUP_ID =
+  process.env.NEXT_PUBLIC_GROUP_ID ?? "00000000-0000-0000-0000-000000000001";
 
-/** Groupe par défaut (constante) — repli anon / serveur. */
-export const GROUP_ID = getDefaultGroupId();
+// Groupe actif (segment [groupId] de l'URL), géré dans groupStamp.ts (pur) :
+// setActiveGroup() est appelé par le layout /[groupId] ; currentGroupId()
+// retombe sur GROUP_ID (env) hors contexte groupe.
+export const setActiveGroup = _setActiveGroup;
+export function currentGroupId(): string {
+  return _currentGroupId(GROUP_ID);
+}
 
-/** Tables qui portent un group_id (voir supabase/tenants.sql). */
-export const TABLES_WITH_GROUP = new Set([
-  "members",
-  "comment_types",
-  "tracks",
-  "comments",
-  "comment_types_junction",
-  "comment_recipients_junction",
-  "setlists",
-  "setlist_items",
-  "tasks",
-  "rehearsals",
-  "events",
-  "rehearsal_attendees",
-  "event_attendees",
-  "chat_messages",
-  "chat_reads",
-  "mix_projects",
-  "mix_tracks",
-  "mix_clips",
-  "mix_automation",
-  "mix_fx",
-  "availability_polls",
-  "poll_votes",
-  "notification_prefs",
-  "notifications",
-  "partitions",
-]);
+// Ré-exporté pour compatibilité (la liste vit dans groupStamp.ts, module pur).
+export { TABLES_WITH_GROUP };
 
 /**
  * from() scopé : sur les tables qui portent un group_id, chaque requête
  * (select/insert/update/upsert/delete) est automatiquement chaînée avec
- * .eq('group_id', getGroupId()) — résolu à l'appel, pas au chargement du
- * module, pour prendre en compte une connexion en cours de session.
- * Les autres tables (ex. groups) passent telles quelles.
- * Implémenté en Proxy pour préserver tout le chaînage supabase-js
- * (.eq n'existe qu'après select/insert/... sur cette version).
+ * .eq('group_id', GROUP_ID), et les payloads d'insert/upsert sont stampés
+ * avec group_id (voir stampGroupId). Les autres tables (ex. groups, forum_*)
+ * passent telles quelles. Implémenté en Proxy pour préserver tout le
+ * chaînage supabase-js (.eq n'existe qu'après select/insert/... sur cette
+ * version).
  */
 type FromResult = ReturnType<typeof supabase.from>;
 
@@ -70,15 +44,16 @@ export function from(table: string): FromResult {
         )
       ) {
         return (...args: unknown[]) => {
+          const stamped =
+            prop === "insert" || prop === "upsert"
+              ? [stampGroupId(args[0], currentGroupId()), ...args.slice(1)]
+              : args;
           const b = (v as (...a: unknown[]) => Record<string, unknown>).apply(
             target,
-            args,
+            stamped,
           );
           return b && typeof b.eq === "function"
-            ? (b.eq as (c: string, val: string) => unknown)(
-                "group_id",
-                getGroupId(),
-              )
+            ? (b.eq as (c: string, val: string) => unknown)("group_id", currentGroupId())
             : b;
         };
       }
@@ -94,10 +69,7 @@ export function from(table: string): FromResult {
 export function groupPayload<T>(table: string, data: T): T {
   if (!TABLES_WITH_GROUP.has(table)) return data;
   if (Array.isArray(data)) {
-    return data.map((row) => ({
-      ...(row as object),
-      group_id: getGroupId(),
-    })) as T;
+    return data.map((row) => ({ ...(row as object), group_id: currentGroupId() })) as T;
   }
-  return { ...(data as object), group_id: getGroupId() } as T;
+  return { ...(data as object), group_id: currentGroupId() } as T;
 }

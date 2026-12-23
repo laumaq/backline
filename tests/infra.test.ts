@@ -39,7 +39,7 @@ test("aucune référence à l'ancien nom nul part dans le code scanné", () => {
 test("clés internes renommées de façon cohérente (producteur = consommateur)", () => {
   const i18n = readFileSync(join(ROOT, "src/lib/i18n.tsx"), "utf8");
   const supa = readFileSync(join(ROOT, "src/lib/supabase.ts"), "utf8");
-  const page = readFileSync(join(ROOT, "src/app/tracks/[id]/page.tsx"), "utf8");
+  const page = readFileSync(join(ROOT, "src/app/[groupId]/tracks/[id]/page.tsx"), "utf8");
   const sw = readFileSync(join(ROOT, "public/sw.js"), "utf8");
   assert.match(i18n, /"backline\.locale"/);
   assert.match(supa, /"backline\.identity"/);

@@ -27,7 +27,11 @@ create table if not exists comments (
   author_id uuid not null references members(id) on delete cascade,
   content text,
   parent_comment_id uuid references comments(id) on delete set null,
-  timestamp real not null default 0,
+  -- Temps d'ancrage audio au format texte « m:ss » (ex. "1:14"), tel que le
+  -- code web/mobile le lit et l'écrit (tsToSec / secToTs, src/lib/format.ts ;
+  -- types.ts : timestamp: string | null). Ne pas remettre en real : les
+  -- insertions en texte échoueraient.
+  timestamp text,
   created_at timestamptz not null default now()
 );
 

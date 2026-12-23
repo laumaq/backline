@@ -15,9 +15,8 @@ const en: Messages = {
     notifications: "Notifications",
     finances: "Finances",
     forum: "Forum",
-    login: "Log in",
-    logout: "Log out",
-  },
+    
+    login: "Log in",dashboard: "Dashboard", myGroups: "My groups", signup: "Sign up", pricing: "Pricing"},
   common: {
     loading: "Loading…",
     add: "Add",
@@ -125,6 +124,10 @@ const en: Messages = {
   metro: { title: 'Metronome', bpm: 'BPM', beatsPerBar: 'Time signature', start: 'Start', stop: 'Stop', tap: 'Tap tempo' },
   tuner: { title: 'Tuner', start: 'Listen to mic', stop: 'Stop', listening: 'Listening…', waiting: 'Play a string', cents: 'cents' },
   mix: { title: "Multitrack mix", projects: "Mix projects", newProject: "＋ New mix project", addTrack: "＋ Add track", addClip: "＋ Clip from a version", deleteTrack: "Delete track", deleteProject: "Delete project", volume: "Volume", pan: "Pan (L/R)", eq: "EQ", low: "Low", mid: "Mid", high: "High", highpass: "High-pass 200 Hz", preview: "▶ Preview mix", rendering: "Rendering…", download: "⬇ Download WAV", publish: "Publish as new version", publishing: "Publishing…", published: "Mix published as a new version.", empty: "No track yet.", trackLabel: "Track {n}", startSec: "Start (s)", offsetSec: "Offset (s)", fadeIn: "Fade in (s)", fadeOut: "Fade out (s)", save: "Save", clipFrom: "From version:", back: "← Track", errorDecode: "Cannot decode a clip." },
+  landing: { heroTitle: "All your band's logistics in one place.", heroSub: "Tracks, setlists, rehearsals, gigs, chat and mixing — Backline replaces the WhatsApp group, the drive, the doodle and the spreadsheet.", ctaSignup: "Create my account", ctaLogin: "Log in", ctaOpen: "Open my space", featuresTitle: "Everything you need to rehearse and play", footer: "Backline — open source (AGPL-3.0), self-hostable or hosted." },
+  auth: { loginTitle: "Log in", signupTitle: "Create my group", email: "Email", password: "Password (min. 6 chars)", groupName: "Group name", memberName: "Your first name (member)", submitLogin: "Log in", submitSignup: "Create my account", toSignup: "No account yet?", toLogin: "Already have an account?", loading: "Loading…" },
+  groups: { title: "My groups", subtitle: "Pick a group to open its space.", empty: "You don't belong to any group yet.", emptyCta: "Create my first group", newGroup: "New group", createTitle: "Create a group", createSub: "A group = one shared space (tracks, setlists, schedule, chat…).", namePh: "Group name", memberPh: "Your first name (member)", submit: "Create group", cancel: "Cancel", notLinkedTitle: "Account not linked to a member", notLinkedBody: "Your Auth account is connected, but no members row is linked to it (user_id column).", yourUid: "Your Auth user_id:", adminHint: "Ask the group admin to run: update members set user_id = '<uid>' where id = '<member id>';" },
+  dash: { title: "Dashboard", subtitle: "Welcome to", recentTracks: "Latest tracks", noTracks: "No tracks yet.", openTracks: "See all tracks" },
 };
 
 export default en;

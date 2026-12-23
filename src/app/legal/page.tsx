@@ -1,3 +1,4 @@
+import Link from "next/link";
 /* eslint-disable react/no-unescaped-entities */
 // Mentions légales — /legal
 export default function LegalPage() {
@@ -30,8 +31,8 @@ export default function LegalPage() {
 
       <h2>Documents</h2>
       <ul>
-        <li><a href="/privacy">Politique de confidentialité (RGPD)</a></li>
-        <li><a href="/terms">Conditions générales d'utilisation</a></li>
+        <li><Link href="/privacy">Politique de confidentialité (RGPD)</Link></li>
+        <li><Link href="/terms">Conditions générales d'utilisation</Link></li>
         <li>
           <a href="https://github.com/laumaq/backline">Code source (GitHub)</a>
         </li>

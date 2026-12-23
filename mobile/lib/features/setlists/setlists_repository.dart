@@ -2,6 +2,7 @@
 // Setlists (miroir web /setlists) : liste, détail, réordonnancement, ajout.
 // ---------------------------------------------------------------------------
 
+import '../../core/group_scope.dart';
 import '../../core/supabase.dart';
 import '../tracks/track_model.dart';
 
@@ -74,7 +75,7 @@ class SetlistsRepository {
   Future<String> create(String name) async {
     final row = await supabase
         .from('setlists')
-        .insert({'name': name})
+        .insert(await withGroupId({'name': name}))
         .select('id')
         .single();
     return row['id'] as String;
@@ -105,11 +106,11 @@ class SetlistsRepository {
   }
 
   Future<void> addItem(String setlistId, String trackId, int position) async {
-    await supabase.from('setlist_items').insert({
+    await supabase.from('setlist_items').insert(await withGroupId({
       'setlist_id': setlistId,
       'track_id': trackId,
       'position': position,
-    });
+    }));
   }
 
   Future<void> removeItem(String itemId) =>

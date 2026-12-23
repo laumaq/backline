@@ -15,9 +15,8 @@ const nl: Messages = {
     notifications: "Meldingen",
     finances: "Financiën",
     forum: "Forum",
-    login: "Inloggen",
-    logout: "Uitloggen",
-  },
+    
+    login: "Inloggen",dashboard: "Dashboard", myGroups: "Mijn groepen", signup: "Account aanmaken", pricing: "Prijzen"},
   common: {
     loading: "Laden…",
     add: "Toevoegen",
@@ -125,6 +124,10 @@ const nl: Messages = {
   metro: { title: 'Metronoom', bpm: 'BPM', beatsPerBar: 'Maatsoort', start: 'Start', stop: 'Stop', tap: 'Tap tempo' },
   tuner: { title: 'Stemmer', start: 'Microfoon beluisteren', stop: 'Stop', listening: 'Luisteren…', waiting: 'Speel een snaar', cents: 'cent' },
   mix: { title: "Meersporenmix", projects: "Mixprojecten", newProject: "＋ Nieuw mixproject", addTrack: "＋ Spoor toevoegen", addClip: "＋ Clip uit een versie", deleteTrack: "Spoor verwijderen", deleteProject: "Project verwijderen", volume: "Volume", pan: "Pan (L/R)", eq: "EQ", low: "Laag", mid: "Midden", high: "Hoog", highpass: "Hoogdoorlaat 200 Hz", preview: "▶ Mix beluisteren", rendering: "Renderen…", download: "⬇ WAV downloaden", publish: "Publiceren als nieuwe versie", publishing: "Publiceren…", published: "Mix gepubliceerd als nieuwe versie.", empty: "Nog geen spoor.", trackLabel: "Spoor {n}", startSec: "Start (s)", offsetSec: "Offset (s)", fadeIn: "Fade-in (s)", fadeOut: "Fade-out (s)", save: "Opslaan", clipFrom: "Uit versie:", back: "← Nummer", errorDecode: "Clip kan niet worden gedecodeerd." },
+  landing: { heroTitle: "Alle logistiek van je band op één plek.", heroSub: "Nummers, setlists, repetities, concerten, chat en mix — Backline vervangt de WhatsApp-groep, de drive, de doodle en de spreadsheet.", ctaSignup: "Account aanmaken", ctaLogin: "Inloggen", ctaOpen: "Mijn ruimte openen", featuresTitle: "Alles om te repeteren en te spelen", footer: "Backline — open source (AGPL-3.0), zelf te hosten of gehost." },
+  auth: { loginTitle: "Inloggen", signupTitle: "Mijn groep aanmaken", email: "E-mail", password: "Wachtwoord (min. 6 tekens)", groupName: "Groepsnaam", memberName: "Je voornaam (lid)", submitLogin: "Inloggen", submitSignup: "Account aanmaken", toSignup: "Nog geen account?", toLogin: "Al een account?", loading: "Laden…" },
+  groups: { title: "Mijn groepen", subtitle: "Kies een groep om zijn ruimte te openen.", empty: "Je hoort nog bij geen enkele groep.", emptyCta: "Eerste groep aanmaken", newGroup: "Nieuwe groep", createTitle: "Groep aanmaken", createSub: "Een groep = één gedeelde ruimte (nummers, setlists, agenda, chat…).", namePh: "Groepsnaam", memberPh: "Je voornaam (lid)", submit: "Groep aanmaken", cancel: "Annuleren", notLinkedTitle: "Account niet gekoppeld aan een lid", notLinkedBody: "Je Auth-account is ingelogd, maar er is geen members-rij gekoppeld (kolom user_id).", yourUid: "Je Auth user_id:", adminHint: "Vraag de groepsadmin: update members set user_id = '<uid>' where id = '<member id>';" },
+  dash: { title: "Dashboard", subtitle: "Welkom in de ruimte van", recentTracks: "Nieuwste nummers", noTracks: "Nog geen nummers.", openTracks: "Alle nummers bekijken" },
 };
 
 export default nl;

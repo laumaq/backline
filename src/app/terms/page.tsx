@@ -1,3 +1,4 @@
+import Link from "next/link";
 /* eslint-disable react/no-unescaped-entities */
 // CGU — /terms
 export default function TermsPage() {
@@ -10,7 +11,7 @@ export default function TermsPage() {
       <p>
         Backline est un service de gestion de groupe de musique (bibliothèque de
         morceaux, setlists, planning, chat, mix). L'éditeur est désigné dans les
-        <a href="/legal">mentions légales</a>.
+        <Link href="/legal">mentions légales</Link>.
       </p>
 
       <h2>2. Offres et tarifs</h2>

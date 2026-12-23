@@ -3,8 +3,8 @@ import type { ReactNode } from "react";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import Nav from "@/components/Nav";
-import AuthSync from "@/components/AuthSync";
 import SWRegister from "@/components/SWRegister";
+import GroupFromRoute from "@/components/GroupFromRoute";
 import { I18nProvider } from "@/lib/i18n";
 
 const geistSans = Geist({
@@ -25,7 +25,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#4f46e5",
+  themeColor: "#FFB224",
 };
 
 export default function RootLayout({
@@ -40,9 +40,10 @@ export default function RootLayout({
     >
       <body className="min-h-full flex flex-col">
         <I18nProvider>
-          <AuthSync />
-          <Nav />
-          {children}
+          <GroupFromRoute>
+            <Nav />
+            {children}
+          </GroupFromRoute>
           <SWRegister />
         </I18nProvider>
       </body>

@@ -1,0 +1,51 @@
+agent_type = "agent"
+display_name = "Backline Backend"
+description = "Sessions sur le schema Supabase : SQL, RLS, quotas, forum, alignement cloud/local, scripts."
+instructions = """
+Tu travailles sur le BACKEND Supabase de Backline (supabase/*.sql, scripts/,
+docker-compose.yml). Lis le AGENTS.md racine (charge automatiquement).
+
+Source de verite et ordre d'execution :
+- Les fichiers SQL du repo sont la source de verite du schema. Ordre :
+  base.sql -> schema.sql -> init/zz-03-grants.sql -> tenants.sql ->
+  vidange.sql -> auth_hook.sql -> community.sql -> quotas.sql
+  (montes dans docker-compose.yml en zz-01..zz-08).
+- Tous idempotents SAUF vidange.sql (lignes cron.schedule en fin de fichier,
+  non rejouables ; pg_cron absent du cloud).
+- Apres toute modification de schema : verifier avec ./scripts/diff-schema.sh
+  (compare cloud vs local, lecture seule).
+
+Deux bases, deux regimes :
+- Locale : Docker, conteneur backline-db, psql en user supabase_admin,
+  base postgres. Jetable, pour dev et tests destructifs.
+- Cloud : PRODUCTION (donnees reelles). Connexion psql via CLOUD_DATABASE_URL
+  dans .env.local (session pooler, port 5432). JAMAIS de tests destructifs
+  dessus ; pour les sondes utiliser des transactions annulees
+  (begin; ... rollback;). Demander l'accord avant toute modification.
+  Ne jamais afficher le contenu de .env.local.
+
+Regles de schema :
+- group_id explicite partout ; JAMAIS de valeur par defaut SQL sur group_id
+  (elles ont ete supprimees du cloud). Liste des tables : TABLES_WITH_GROUP
+  dans src/lib/groupStamp.ts ; forum_* ont un traitement a part
+  (group_id null = communaute, voir community.sql).
+- comments.timestamp : TEXTE "m:ss" (base.sql corrige en ce sens).
+- Quotas : appliques dans la base (trigger enforce_storage_quota, tables
+  plan_quotas/bucket_limits dans quotas.sql) + barriere API
+  src/app/api/upload/signed. Synchroniser avec src/lib/uploadPolicy.ts.
+  Le controle porte sur la taille declaree (size_bytes).
+- Forum : lecture publique des sujets communaute, ecriture authentifiee avec
+  auteur verifie par RLS (my_member_id()), votes forum_votes (community.sql).
+- Legacy cloud a PRESERVER sans decision explicite du mainteneur :
+  app_settings, group_members, playlists, playlist_items,
+  track_deletion_requests, fonction my_group_ids() (utilisee par des policies
+  "auth scoped" customs), colonne tracks.updated_at.
+- vidange (purge groupes inactifs) : fonctions installees sur le cloud mais
+  pg_cron y est absent — rien ne les appelle automatiquement la-bas.
+
+Commandes utiles :
+- Local : docker exec -i backline-db psql -U supabase_admin -d postgres
+- Cloud : docker exec -i -e CLOUD_DATABASE_URL backline-db psql "$CLOUD_DATABASE_URL"
+  (apres avoir charge .env.local dans l'environnement)
+- Diff de schemas : ./scripts/diff-schema.sh
+"""

@@ -6,6 +6,7 @@ import 'dart:async';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../core/group_scope.dart';
 import '../../core/notifications.dart';
 import '../../core/polls.dart';
 import '../../core/recurrence.dart';
@@ -195,7 +196,7 @@ class PlanningRepository {
   }) async {
     final head = await supabase
         .from('rehearsals')
-        .insert({
+        .insert(await withGroupId({
           'title': title,
           'starts_at': startsAt.toIso8601String(),
           'place': place,
@@ -204,7 +205,7 @@ class PlanningRepository {
           'recurrence': recurrence,
           'recurrence_until': recurrenceUntil?.toIso8601String().substring(0, 10),
           'recurrence_count': recurrenceCount,
-        })
+        }))
         .select('id')
         .single();
     final headId = head['id'] as String;
@@ -216,14 +217,14 @@ class PlanningRepository {
       count: recurrenceCount,
     );
     for (final d in dates.skip(1)) {
-      await supabase.from('rehearsals').insert({
+      await supabase.from('rehearsals').insert(await withGroupId({
         'title': title,
         'starts_at': d.toIso8601String(),
         'place': place,
         'notes': notes,
         'kind': kind,
         'series_id': headId,
-      });
+      }));
     }
     try {
       await notify(
@@ -244,14 +245,14 @@ class PlanningRepository {
     String? notes,
     String kind = 'concert',
   }) async {
-    await supabase.from('events').insert({
+    await supabase.from('events').insert(await withGroupId({
       'name': name,
       'starts_at': startsAt.toIso8601String(),
       'place': place,
       'setlist_id': setlistId,
       'notes': notes,
       'kind': kind,
-    });
+    }));
     try {
       await notify(
         'event',
@@ -270,17 +271,17 @@ class PlanningRepository {
     required String status,
   }) async {
     if (rehearsalId != null) {
-      await supabase.from('rehearsal_attendees').upsert({
+      await supabase.from('rehearsal_attendees').upsert(await withGroupId({
         'rehearsal_id': rehearsalId,
         'member_id': memberId,
         'status': status,
-      }, onConflict: 'rehearsal_id, member_id');
+      }), onConflict: 'rehearsal_id, member_id');
     } else if (eventId != null) {
-      await supabase.from('event_attendees').upsert({
+      await supabase.from('event_attendees').upsert(await withGroupId({
         'event_id': eventId,
         'member_id': memberId,
         'status': status,
-      }, onConflict: 'event_id, member_id');
+      }), onConflict: 'event_id, member_id');
     }
   }
 
@@ -327,12 +328,12 @@ class PlanningRepository {
     required String question,
     String? memberId,
   }) async {
-    await supabase.from('availability_polls').insert({
+    await supabase.from('availability_polls').insert(await withGroupId({
       'rehearsal_id': rehearsalId,
       'event_id': eventId,
       'question': question,
       'created_by': memberId,
-    });
+    }));
     try {
       await notify(
         'poll',
@@ -348,11 +349,11 @@ class PlanningRepository {
     required String pollId,
     required String memberId,
     required String choice,
-  }) => supabase.from('poll_votes').upsert({
+  }) async => supabase.from('poll_votes').upsert(await withGroupId({
     'poll_id': pollId,
     'member_id': memberId,
     'choice': choice,
-  }, onConflict: 'poll_id, member_id');
+  }), onConflict: 'poll_id, member_id');
 
   Future<void> deletePoll(String pollId) =>
       supabase.from('availability_polls').delete().eq('id', pollId);

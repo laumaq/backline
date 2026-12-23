@@ -8,6 +8,7 @@ import 'dart:async';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../core/group_scope.dart';
 import '../../core/supabase.dart';
 
 
@@ -147,7 +148,7 @@ class FinancesRepository {
     String? category,
     required String happenedAt,
   }) async {
-    await supabase.from('finances').insert({
+    await supabase.from('finances').insert(await withGroupId({
       'kind': kind,
       'label': label,
       'amount': amount,
@@ -157,7 +158,7 @@ class FinancesRepository {
       'event_id': eventId,
       'category': category,
       'happened_at': happenedAt,
-    });
+    }));
   }
 
   Future<void> remove(String id) async {

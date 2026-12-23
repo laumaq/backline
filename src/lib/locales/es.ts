@@ -15,9 +15,8 @@ const es: Messages = {
     notifications: "Notificaciones",
     finances: "Finanzas",
     forum: "Foro",
-    login: "Iniciar sesión",
-    logout: "Cerrar sesión",
-  },
+    
+    login: "Entrar",dashboard: "Panel", myGroups: "Mis grupos", signup: "Crear cuenta", pricing: "Precios"},
   common: {
     loading: "Cargando…",
     add: "Añadir",
@@ -125,6 +124,10 @@ const es: Messages = {
   metro: { title: 'Metrónomo', bpm: 'BPM', beatsPerBar: 'Compás', start: 'Iniciar', stop: 'Parar', tap: 'Tap tempo' },
   tuner: { title: 'Afinador', start: 'Escuchar micro', stop: 'Parar', listening: 'Escuchando…', waiting: 'Toca una cuerda', cents: 'centésimas' },
   mix: { title: "Mezcla multipista", projects: "Proyectos de mezcla", newProject: "＋ Nuevo proyecto de mezcla", addTrack: "＋ Añadir pista", addClip: "＋ Clip desde una versión", deleteTrack: "Eliminar pista", deleteProject: "Eliminar proyecto", volume: "Volumen", pan: "Pan (I/D)", eq: "EQ", low: "Graves", mid: "Medios", high: "Agudos", highpass: "Paso alto 200 Hz", preview: "▶ Escuchar mezcla", rendering: "Renderizando…", download: "⬇ Descargar WAV", publish: "Publicar como nueva versión", publishing: "Publicando…", published: "Mezcla publicada como nueva versión.", empty: "Aún no hay pistas.", trackLabel: "Pista {n}", startSec: "Inicio (s)", offsetSec: "Offset (s)", fadeIn: "Fundido de entrada (s)", fadeOut: "Fundido de salida (s)", save: "Guardar", clipFrom: "Desde la versión:", back: "← Tema", errorDecode: "No se puede decodificar un clip." },
+  landing: { heroTitle: "Toda la logística de tu banda en un solo lugar.", heroSub: "Temas, setlists, ensayos, conciertos, chat y mezcla — Backline sustituye al grupo de WhatsApp, el drive, el doodle y la hoja de cálculo.", ctaSignup: "Crear mi cuenta", ctaLogin: "Iniciar sesión", ctaOpen: "Abrir mi espacio", featuresTitle: "Todo lo necesario para ensayar y tocar", footer: "Backline — open source (AGPL-3.0), autoalojable o alojado." },
+  auth: { loginTitle: "Iniciar sesión", signupTitle: "Crear mi grupo", email: "Email", password: "Contraseña (mín. 6 caracteres)", groupName: "Nombre del grupo", memberName: "Tu nombre (miembro)", submitLogin: "Entrar", submitSignup: "Crear mi cuenta", toSignup: "¿Sin cuenta?", toLogin: "¿Ya tienes cuenta?", loading: "Cargando…" },
+  groups: { title: "Mis grupos", subtitle: "Elige un grupo para abrir su espacio.", empty: "Aún no perteneces a ningún grupo.", emptyCta: "Crear mi primer grupo", newGroup: "Nuevo grupo", createTitle: "Crear un grupo", createSub: "Un grupo = un espacio compartido (temas, setlists, agenda, chat…).", namePh: "Nombre del grupo", memberPh: "Tu nombre (miembro)", submit: "Crear grupo", cancel: "Cancelar", notLinkedTitle: "Cuenta no vinculada a un miembro", notLinkedBody: "Tu cuenta Auth está conectada, pero ninguna fila members está asociada (columna user_id).", yourUid: "Tu user_id Auth:", adminHint: "Pide al admin del grupo que ejecute: update members set user_id = '<uid>' where id = '<member id>';" },
+  dash: { title: "Panel", subtitle: "Bienvenido al espacio de", recentTracks: "Últimos temas", noTracks: "Aún no hay temas.", openTracks: "Ver todos los temas" },
 };
 
 export default es;

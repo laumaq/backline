@@ -1,3 +1,4 @@
+import Link from "next/link";
 /* eslint-disable react/no-unescaped-entities */
 // Politique de confidentialité (RGPD) — /privacy
 export default function PrivacyPage() {
@@ -39,7 +40,7 @@ export default function PrivacyPage() {
       <p>
         Données du compte : tant que le compte est actif. Groupes gratuits
         inactifs depuis 12 mois : avertissements à 9, 10, 11 mois puis suppression
-        (voir <a href="/terms">CGU</a>). Logs : 30 jours.
+        (voir <Link href="/terms">CGU</Link>). Logs : 30 jours.
       </p>
 
       <h2>Vos droits</h2>

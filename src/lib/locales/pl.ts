@@ -15,9 +15,8 @@ const pl: Messages = {
     notifications: "Powiadomienia",
     finances: "Finanse",
     forum: "Forum",
-    login: "Zaloguj",
-    logout: "Wyloguj",
-  },
+    
+    login: "Zaloguj się",dashboard: "Panel", myGroups: "Moje grupy", signup: "Utwórz konto", pricing: "Cennik"},
   common: {
     loading: "Ładowanie…",
     add: "Dodaj",
@@ -125,6 +124,10 @@ const pl: Messages = {
   metro: { title: 'Metronom', bpm: 'BPM', beatsPerBar: 'Takt', start: 'Start', stop: 'Stop', tap: 'Stuknij tempo' },
   tuner: { title: 'Stroik', start: 'Słuchaj mikrofonu', stop: 'Stop', listening: 'Słucham…', waiting: 'Zagraj strunę', cents: 'centy' },
   mix: { title: "Miks wielościeżkowy", projects: "Projekty miksu", newProject: "＋ Nowy projekt miksu", addTrack: "＋ Dodaj ścieżkę", addClip: "＋ Klip z wersji", deleteTrack: "Usuń ścieżkę", deleteProject: "Usuń projekt", volume: "Głośność", pan: "Pan (L/P)", eq: "EQ", low: "Niskie", mid: "Średnie", high: "Wysokie", highpass: "Górnoprzepustowy 200 Hz", preview: "▶ Odsłuchaj miks", rendering: "Renderowanie…", download: "⬇ Pobierz WAV", publish: "Opublikuj jako nową wersję", publishing: "Publikowanie…", published: "Miks opublikowany jako nowa wersja.", empty: "Na razie brak ścieżek.", trackLabel: "Ścieżka {n}", startSec: "Start (s)", offsetSec: "Offset (s)", fadeIn: "Fade in (s)", fadeOut: "Fade out (s)", save: "Zapisz", clipFrom: "Z wersji:", back: "← Utwór", errorDecode: "Nie można zdekodować klipu." },
+  landing: { heroTitle: "Cała logistyka twojego zespołu w jednym miejscu.", heroSub: "Utwory, setlisty, próby, koncerty, czat i miks — Backline zastępuje grupę WhatsApp, dysk, doodle i arkusz kalkulacyjny.", ctaSignup: "Utwórz konto", ctaLogin: "Zaloguj się", ctaOpen: "Otwórz moją przestrzeń", featuresTitle: "Wszystko, czego trzeba do prób i grania", footer: "Backline — open source (AGPL-3.0), do samodzielnego hostowania lub hostowany." },
+  auth: { loginTitle: "Logowanie", signupTitle: "Utwórz moją grupę", email: "E-mail", password: "Hasło (min. 6 znaków)", groupName: "Nazwa grupy", memberName: "Twoje imię (członek)", submitLogin: "Zaloguj się", submitSignup: "Utwórz konto", toSignup: "Nie masz konta?", toLogin: "Masz już konto?", loading: "Ładowanie…" },
+  groups: { title: "Moje grupy", subtitle: "Wybierz grupę, aby otworzyć jej przestrzeń.", empty: "Nie należysz jeszcze do żadnej grupy.", emptyCta: "Utwórz pierwszą grupę", newGroup: "Nowa grupa", createTitle: "Utwórz grupę", createSub: "Grupa = jedna współdzielona przestrzeń (utwory, setlisty, plan, czat…).", namePh: "Nazwa grupy", memberPh: "Twoje imię (członek)", submit: "Utwórz grupę", cancel: "Anuluj", notLinkedTitle: "Konto niepowiązane z członkiem", notLinkedBody: "Twoje konto Auth jest zalogowane, ale żaden wiersz members nie jest powiązany (kolumna user_id).", yourUid: "Twój user_id Auth:", adminHint: "Poproś admina grupy o wykonanie: update members set user_id = '<uid>' where id = '<member id>';" },
+  dash: { title: "Panel", subtitle: "Witaj w przestrzeni", recentTracks: "Ostatnie utwory", noTracks: "Na razie brak utworów.", openTracks: "Zobacz wszystkie utwory" },
 };
 
 export default pl;

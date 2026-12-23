@@ -6,6 +6,7 @@ import 'dart:async';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../core/group_scope.dart';
 import '../../core/supabase.dart';
 
 class TrackComment {
@@ -75,13 +76,13 @@ class CommentsRepository {
     String? typeId,
     String? parentId,
   }) async {
-    await supabase.from('comments').insert({
+    await supabase.from('comments').insert(await withGroupId({
       'track_id': trackId,
       'author_id': authorId,
       'content': content,
       'timestamp': timestamp,
       'parent_comment_id': parentId,
-    });
+    }));
     if (typeId != null) {
       final row = await supabase
           .from('comments')
@@ -91,10 +92,10 @@ class CommentsRepository {
           .order('created_at', ascending: false)
           .limit(1)
           .single();
-      await supabase.from('comment_types_junction').insert({
+      await supabase.from('comment_types_junction').insert(await withGroupId({
         'comment_id': row['id'],
         'type_id': typeId,
-      });
+      }));
     }
   }
 

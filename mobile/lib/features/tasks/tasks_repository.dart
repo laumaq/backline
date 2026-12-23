@@ -7,6 +7,7 @@ import 'dart:async';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../core/group_scope.dart';
 import '../../core/notifications.dart';
 import '../../core/supabase.dart';
 
@@ -98,14 +99,14 @@ class TasksRepository {
     String? trackId,
     String? dueDate,
   }) async {
-    await supabase.from('tasks').insert({
+    await supabase.from('tasks').insert(await withGroupId({
       'title': title,
       'description': description,
       'assignee_id': assigneeId,
       'track_id': trackId,
       'due_date': dueDate,
       'status': 'todo',
-    });
+    }));
     // Notification (au seul assigné si renseigné), selon les préférences.
     try {
       await notify(

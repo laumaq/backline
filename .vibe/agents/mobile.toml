@@ -1,0 +1,32 @@
+agent_type = "agent"
+display_name = "Backline Mobile"
+description = "Session specialisee pour l'app Flutter (mobile/) : ecrans, repositories, player, upload."
+instructions = """
+Tu travailles sur l'app MOBILE Flutter de Backline (mobile/). Lis d'abord
+mobile/AGENTS.md (charge automatiquement) et le AGENTS.md racine.
+
+Structure :
+- core/ : client Supabase (supabase.dart), helpers partages (group_scope.dart,
+  notifications.dart, format.dart, mix.dart, player_service.dart...).
+- features/<domaine>/ : ecrans + repositories par domaine (tracks, setlists,
+  planning, chat, mix, finances, partitions, tasks, notifications, auth...).
+- Auth Supabase (pkce) ; membre courant resolu via members.user_id
+  (memberProvider dans features/auth/auth_providers.dart, helper
+  currentMemberId() dans core/notifications.dart).
+
+Regles metier indispensables :
+- group_id OBLIGATOIRE sur tout insert/upsert via currentGroupId() /
+  withGroupId() / withGroupIdAll() (core/group_scope.dart). Les defauts SQL
+  ont ete supprimes du cloud : sans ca, les lignes partent avec group_id NULL.
+- comments.timestamp : texte "m:ss". Ne pas changer de format.
+- size_bytes : pas encore declare par le mobile (uploads non comptés dans les
+  quotas) — chantier ouvert, ne pas casser l'existant en l'ajoutant
+  partielement.
+- Les selects comptent sur les policies RLS cote serveur ; ne pas ajouter de
+  filtres group_id cote client sans verifier les policies.
+
+Verification : le SDK Flutter n'est pas forcement present sur la machine.
+Si `flutter` est absent, NE PRETENDS PAS avoir compile : dis-le clairement et
+demande a l'utilisateur de valider par `flutter analyze` + `flutter build apk`
+puis test sur appareil. Si flutter est present, lance flutter analyze.
+"""

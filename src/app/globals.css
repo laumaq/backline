@@ -1,21 +1,60 @@
 @import "tailwindcss";
 
+/* Palette alignée sur l'app Flutter (BacklineTheme / AppColors) :
+   fond sombre chaud #0D0B09, accent ambre #FFB224 -> #FF8A3D. */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #0d0b09;
+  --foreground: #f4efe7;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  /* les pages codées en "light" (bg-white…) rendent en surface sombre chaude */
+  --color-white: #161310;
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+
+  /* échelle "zinc" -> gris chauds de l'app */
+  --color-zinc-50: #1e1a16;
+  --color-zinc-100: #2a2521;
+  --color-zinc-200: #3b342c;
+  --color-zinc-300: #5c5348;
+  --color-zinc-400: #8a8177;
+  --color-zinc-500: #b9b0a2;
+  --color-zinc-600: #cfc6b8;
+  --color-zinc-700: #e5ded2;
+  --color-zinc-800: #282320;
+  --color-zinc-900: #1e1a16;
+  --color-zinc-950: #161310;
+
+  /* échelle "blue" -> accent ambre de l'app */
+  --color-blue-50: #4a3405;
+  --color-blue-100: #5a4106;
+  --color-blue-200: #8a6a10;
+  --color-blue-300: #c79a1e;
+  --color-blue-400: #ffb224;
+  --color-blue-500: #ffb224;
+  --color-blue-600: #ffb224;
+  --color-blue-700: #ff8a3d;
+  --color-blue-800: #e06a1f;
+  --color-blue-900: #5a2a0e;
+  --color-blue-950: #2b1202;
+
+  /* indigo -> conteneur primaire sombre ambré */
+  --color-indigo-50: #4a3405;
+  --color-indigo-100: #5a4106;
+  --color-indigo-200: #8a6a10;
+  --color-indigo-800: #5a2a0e;
+  --color-indigo-900: #3a1c08;
+  --color-indigo-950: #2b1202;
 }
 
-@media (prefers-color-scheme: dark) {
+/* le thème sombre chaud est le défaut ; le clair reste possible via .light si besoin */
+@media (prefers-color-scheme: light) {
   :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+    --background: #0d0b09;
+    --foreground: #f4efe7;
   }
 }
 
@@ -23,6 +62,17 @@ body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+}
+
+/* onPrimary de l'app : texte sombre sur les boutons accent ambre */
+.bg-blue-600,
+.bg-blue-700,
+.bg-blue-500 {
+  color: #231803;
+}
+.bg-blue-600:hover,
+.bg-blue-700:hover {
+  color: #231803;
 }
 
 /* Impression (fiche de set) : on masque la navigation et les boutons d'action */

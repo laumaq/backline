@@ -5,6 +5,7 @@
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'group_scope.dart';
 import 'supabase.dart';
 
 typedef NotifType = String; // 'comment' | 'task' | 'event' | 'poll' | 'chat'
@@ -167,6 +168,6 @@ Future<void> notify(
     make: () => {'title': title, 'body': body, 'link': link},
   );
   if (rows.isNotEmpty) {
-    await supabase.from('notifications').insert(rows);
+    await supabase.from('notifications').insert(await withGroupIdAll(rows));
   }
 }

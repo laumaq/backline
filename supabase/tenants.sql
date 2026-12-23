@@ -85,6 +85,11 @@ begin
 end
 $$;
 
+-- lien compte Auth <-> membre (défensif : schema.sql peut ne pas avoir été
+-- rejoué sur le cloud — sans cette colonne, my_group_id() plante 42703)
+alter table members add column if not exists user_id uuid references auth.users(id) on delete cascade;
+create unique index if not exists members_user_id_idx on members (user_id);
+
 -- tenant courant de l'utilisateur authentifié (via members.user_id)
 create or replace function my_group_id() returns uuid
 language sql stable security definer
@@ -153,4 +158,53 @@ begin
     execute format('create index if not exists %I_group_idx on %I (group_id)', t, t);
   end loop;
 end
+$$;
+
+-- ---------------------------------------------------------------------------
+-- Adhésions multi-groupes : un utilisateur Auth peut appartenir à plusieurs
+-- groupes. members.user_id reste le lien « principal » (my_group_id()),
+-- group_members liste toutes les adhésions (utilisé par le sélecteur de
+-- groupe web /groups via /api/my-groups).
+-- ---------------------------------------------------------------------------
+create table if not exists group_members (
+  group_id uuid not null references groups(id) on delete cascade,
+  user_id uuid references auth.users(id) on delete cascade,
+  role text not null default 'member' check (role in ('owner', 'admin', 'member')),
+  created_at timestamptz not null default now()
+);
+-- défensif : la table legacy du cloud a (group_id, member_id NOT NULL, role)
+-- sans user_id ni created_at -> on ajoute les colonnes manquantes et on
+-- backfill user_id depuis member_id -> members.user_id.
+alter table group_members add column if not exists user_id uuid references auth.users(id) on delete cascade;
+alter table group_members add column if not exists created_at timestamptz not null default now();
+update group_members gm set user_id = m.user_id
+from public.members m
+where gm.member_id = m.id and gm.user_id is null;
+-- PK sur (group_id, user_id) : on remplace l'ancienne PK legacy (group_id,
+-- member_id) si présente, puis on rend member_id nullable (colonne legacy).
+do $$
+begin
+  alter table group_members drop constraint if exists group_members_pkey;
+  alter table group_members add primary key (group_id, user_id);
+exception when duplicate_table then null;
+end
+$$;
+alter table group_members alter column member_id drop not null;
+alter table group_members enable row level security;
+drop policy if exists "group_members anon all" on group_members;
+create policy "group_members anon all" on group_members for all to anon using (true) with check (true);
+drop policy if exists "group_members self read" on group_members;
+create policy "group_members self read" on group_members for select to authenticated
+  using (user_id = auth.uid());
+drop policy if exists "group_members self write" on group_members;
+create policy "group_members self write" on group_members for all to authenticated
+  using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+-- ensemble des groupes de l'utilisateur authentifié
+create or replace function my_group_ids() returns setof uuid
+language sql stable security definer
+as $$
+  select group_id from public.group_members where user_id = auth.uid()
+  union
+  select group_id from public.members where user_id = auth.uid() and group_id is not null
 $$;

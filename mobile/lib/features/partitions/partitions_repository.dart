@@ -12,6 +12,7 @@ import 'package:path/path.dart' as p;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/format.dart';
+import '../../core/group_scope.dart';
 import '../../core/supabase.dart';
 
 class Partition {
@@ -99,13 +100,13 @@ class PartitionsRepository {
       return 'Échec de l’envoi du fichier : $e';
     }
     try {
-      await supabase.from('partitions').insert({
+      await supabase.from('partitions').insert(await withGroupId({
         'track_id': trackId,
         'title': title,
         'file_url': path,
         'tags': tags,
         'uploaded_by': uploadedBy,
-      });
+      }));
     } catch (e) {
       return 'Fichier envoyé mais ligne non créée : $e';
     }

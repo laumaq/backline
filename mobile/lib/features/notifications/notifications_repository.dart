@@ -7,6 +7,7 @@ import 'dart:async';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../core/group_scope.dart';
 import '../../core/notifications.dart';
 import '../../core/supabase.dart';
 
@@ -83,7 +84,7 @@ class NotificationsRepository {
     return NotifPrefs(memberId: memberId);
   }
 
-  Future<void> savePrefs(NotifPrefs prefs) => supabase
+  Future<void> savePrefs(NotifPrefs prefs) async => supabase
       .from('notification_prefs')
-      .upsert({...prefs.toRow(), 'updated_at': DateTime.now().toIso8601String()});
+      .upsert(await withGroupId({...prefs.toRow(), 'updated_at': DateTime.now().toIso8601String()}));
 }

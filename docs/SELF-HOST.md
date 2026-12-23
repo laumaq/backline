@@ -30,7 +30,10 @@ Le schéma est appliqué automatiquement au premier démarrage de la base, dans
 l'ordre : init interne de l'image Postgres → `supabase/init/zz-00-init.sh`
 (rôles applicatifs + stubs auth/storage + pg_cron) → `supabase/base.sql`
 (tables de base) → `supabase/schema.sql` (schéma complémentaire) →
-`supabase/init/zz-03-grants.sql`. Les fichiers montés doivent être lisibles
+`supabase/init/zz-03-grants.sql` → `supabase/tenants.sql` (multi-tenant) →
+`supabase/vidange.sql` → `supabase/auth_hook.sql` → `supabase/community.sql`
+(finances + forum communautaire) → `supabase/quotas.sql` (quotas de stockage,
+appliqués aussi par trigger en base). Les fichiers montés doivent être lisibles
 par tous (`chmod 644`) sinon les conteneurs (user différent) ne les voient pas.
 
 Testé de bout en bout (déc. 2026) : app web 200, auth (signup + health),

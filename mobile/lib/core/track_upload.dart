@@ -8,6 +8,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'format.dart';
+import 'group_scope.dart';
 import 'supabase.dart';
 
 class TrackUploadMeta {
@@ -66,7 +67,7 @@ Future<String?> uploadTrack(TrackUploadMeta meta) async {
   }
 
   try {
-    await supabase.from('tracks').insert({
+    await supabase.from('tracks').insert(await withGroupId({
       'title': meta.title,
       'recording_date': meta.recordingDate,
       'file_url': path,
@@ -81,7 +82,7 @@ Future<String?> uploadTrack(TrackUploadMeta meta) async {
       'offset_sec': meta.offsetSec,
       'beats_per_bar': meta.beatsPerBar,
       'structure': meta.structure,
-    });
+    }));
   } catch (e) {
     return "Fichier envoyé mais erreur base de données : $e";
   }

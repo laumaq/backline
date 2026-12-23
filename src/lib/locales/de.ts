@@ -15,9 +15,8 @@ const de: Messages = {
     notifications: "Benachrichtigungen",
     finances: "Finanzen",
     forum: "Forum",
-    login: "Anmelden",
-    logout: "Abmelden",
-  },
+    
+    login: "Anmelden",dashboard: "Übersicht", myGroups: "Meine Gruppen", signup: "Konto erstellen", pricing: "Preise"},
   common: {
     loading: "Laden…",
     add: "Hinzufügen",
@@ -125,6 +124,10 @@ const de: Messages = {
   metro: { title: 'Metronom', bpm: 'BPM', beatsPerBar: 'Takt', start: 'Start', stop: 'Stopp', tap: 'Tap-Tempo' },
   tuner: { title: 'Stimmgerät', start: 'Mikrofon abhören', stop: 'Stopp', listening: 'Hören…', waiting: 'Saite anschlagen', cents: 'Cent' },
   mix: { title: "Mehrspur-Mix", projects: "Mix-Projekte", newProject: "＋ Neues Mix-Projekt", addTrack: "＋ Spur hinzufügen", addClip: "＋ Clip aus einer Version", deleteTrack: "Spur löschen", deleteProject: "Projekt löschen", volume: "Lautstärke", pan: "Pan (L/R)", eq: "EQ", low: "Tiefen", mid: "Mitten", high: "Höhen", highpass: "Hochpass 200 Hz", preview: "▶ Mix anhören", rendering: "Rendern…", download: "⬇ WAV herunterladen", publish: "Als neue Version veröffentlichen", publishing: "Veröffentlichen…", published: "Mix als neue Version veröffentlicht.", empty: "Noch keine Spur.", trackLabel: "Spur {n}", startSec: "Start (s)", offsetSec: "Offset (s)", fadeIn: "Einblenden (s)", fadeOut: "Ausblenden (s)", save: "Speichern", clipFrom: "Aus Version:", back: "← Song", errorDecode: "Clip kann nicht dekodiert werden." },
+  landing: { heroTitle: "Die gesamte Organisation deiner Band an einem Ort.", heroSub: "Songs, Setlists, Proben, Konzerte, Chat und Mix — Backline ersetzt die WhatsApp-Gruppe, das Drive, das Doodle und die Tabelle.", ctaSignup: "Konto erstellen", ctaLogin: "Anmelden", ctaOpen: "Meinen Bereich öffnen", featuresTitle: "Alles zum Proben und Spielen", footer: "Backline — Open Source (AGPL-3.0), selbst hostbar oder gehostet." },
+  auth: { loginTitle: "Anmeldung", signupTitle: "Gruppe erstellen", email: "E-Mail", password: "Passwort (min. 6 Zeichen)", groupName: "Gruppenname", memberName: "Dein Vorname (Mitglied)", submitLogin: "Anmelden", submitSignup: "Konto erstellen", toSignup: "Noch kein Konto?", toLogin: "Schon ein Konto?", loading: "Laden…" },
+  groups: { title: "Meine Gruppen", subtitle: "Wähle eine Gruppe, um ihren Bereich zu öffnen.", empty: "Du gehörst noch zu keiner Gruppe.", emptyCta: "Erste Gruppe erstellen", newGroup: "Neue Gruppe", createTitle: "Gruppe erstellen", createSub: "Eine Gruppe = ein geteilter Bereich (Songs, Setlists, Plan, Chat…).", namePh: "Gruppenname", memberPh: "Dein Vorname (Mitglied)", submit: "Gruppe erstellen", cancel: "Abbrechen", notLinkedTitle: "Konto nicht mit Mitglied verknüpft", notLinkedBody: "Dein Auth-Konto ist angemeldet, aber keine members-Zeile ist verknüpft (Spalte user_id).", yourUid: "Deine Auth user_id:", adminHint: "Bitte den Gruppen-Admin: update members set user_id = '<uid>' where id = '<member id>';" },
+  dash: { title: "Übersicht", subtitle: "Willkommen im Bereich von", recentTracks: "Neueste Songs", noTracks: "Noch keine Songs.", openTracks: "Alle Songs ansehen" },
 };
 
 export default de;

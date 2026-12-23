@@ -5,6 +5,7 @@
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../core/group_scope.dart';
 import '../../core/mix.dart';
 import '../../core/supabase.dart';
 
@@ -186,11 +187,11 @@ class MixRepository {
   }) async {
     final row = await supabase
         .from('mix_projects')
-        .insert({
+        .insert(await withGroupId({
           'track_id': trackId,
           'name': name,
           'author_id': authorId,
-        })
+        }))
         .select('id')
         .single();
     return row['id'] as String;
@@ -203,18 +204,18 @@ class MixRepository {
   }) async {
     final row = await supabase
         .from('mix_tracks')
-        .insert({
+        .insert(await withGroupId({
           'project_id': projectId,
           'label': label,
           'order': order,
-        })
+        }))
         .select('id')
         .single();
     return row['id'] as String;
   }
 
-  Future<void> saveTrack(MixTrackRow t) =>
-      supabase.from('mix_tracks').upsert(t.toDb());
+  Future<void> saveTrack(MixTrackRow t) async =>
+      supabase.from('mix_tracks').upsert(await withGroupId(t.toDb()));
 
   Future<void> deleteTrack(String id) =>
       supabase.from('mix_tracks').delete().eq('id', id);
@@ -222,7 +223,7 @@ class MixRepository {
   Future<String> addClip(MixClipRow c) async {
     final row = await supabase
         .from('mix_clips')
-        .insert({
+        .insert(await withGroupId({
           'track_id': c.trackId,
           'source_track_id': c.sourceTrackId,
           'file_url': c.fileUrl,
@@ -230,21 +231,21 @@ class MixRepository {
           'offset_sec': c.offsetSec,
           'fade_in': c.fadeIn,
           'fade_out': c.fadeOut,
-        })
+        }))
         .select('id')
         .single();
     return row['id'] as String;
   }
 
-  Future<void> saveClip(MixClipRow c) =>
-      supabase.from('mix_clips').upsert(c.toDb());
+  Future<void> saveClip(MixClipRow c) async =>
+      supabase.from('mix_clips').upsert(await withGroupId(c.toDb()));
 
   Future<void> deleteClip(String id) =>
       supabase.from('mix_clips').delete().eq('id', id);
 
-  Future<void> saveFx(String trackId, TrackFx fx) => supabase
+  Future<void> saveFx(String trackId, TrackFx fx) async => supabase
       .from('mix_fx')
-      .upsert({'track_id': trackId, 'params': fx.toDb()});
+      .upsert(await withGroupId({'track_id': trackId, 'params': fx.toDb()}));
 
   Future<void> saveAutomation({
     required String trackId,
@@ -257,10 +258,10 @@ class MixRepository {
         .eq('track_id', trackId)
         .eq('param', param);
     if (points.isNotEmpty) {
-      await supabase.from('mix_automation').insert([
+      await supabase.from('mix_automation').insert(await withGroupIdAll([
         for (final p in points)
           {'track_id': trackId, 'param': param, 't_sec': p.tSec, 'value': p.value},
-      ]);
+      ]));
     }
   }
 }

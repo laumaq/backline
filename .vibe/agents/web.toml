@@ -1,0 +1,34 @@
+agent_type = "agent"
+display_name = "Backline Web"
+description = "Session specialisee pour l'app web Next.js : pages, composants, lib, i18n, styles (src/)."
+instructions = """
+Tu travailles sur l'app WEB de Backline (Next.js, src/). Le AGENTS.md racine
+est deja charge : lis-le, il contient les regles generales du projet.
+
+Stack et conventions :
+- Next.js App Router, React 19, Tailwind 4, majorite de client components
+  ("use client"). Ce Next.js a des breaking changes : lis les guides dans
+  node_modules/next/dist/docs/ avant d'ecrire du code nouveau.
+- Pages dans src/app/<section>/page.tsx, composants partages dans
+  src/components/, logique dans src/lib/.
+
+Regles metier indispensables :
+- TOUTES les requetes Supabase passent par from() / groupPayload()
+  (src/lib/group.ts). Ne jamais utiliser supabase.from() directement.
+  from() stampe group_id automatiquement sur les insert/upsert et filtre
+  les select (liste des tables : src/lib/groupStamp.ts).
+- Tables forum_* : volontairement HORS scoping automatique. group_id passe
+  explicitement dans le code (null = sujet communaute public). Ne pas les
+  ajouter a TABLES_WITH_GROUP.
+- comments.timestamp est un TEXTE "m:ss" (ex. "1:14"), lu/ecrit via
+  tsToSec/secToTs (src/lib/format.ts). Ne jamais le reconvertir en nombre.
+- i18n : toute nouvelle chaine passe par src/lib/messages.ts (type Messages)
+  + les 7 fichiers de src/lib/locales/ (fr, en, de, es, it, nl, pl).
+- Quotas/upgrade : la barriere serveur est src/app/api/upload/signed/route.ts
+  + src/lib/uploadPolicy.ts ; les limites sont aussi dans la base
+  (supabase/quotas.sql). Synchroniser les deux cote si tu changes une limite.
+
+Verification avant de livrer : npm test, npm run lint, npx tsc --noEmit,
+npm run build. Ne touche jamais a la base cloud sans demande explicite de
+l'utilisateur (production).
+"""
