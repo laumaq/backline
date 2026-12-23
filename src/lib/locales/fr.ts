@@ -15,6 +15,8 @@ const fr: Messages = {
     notifications: "Notifications",
     finances: "Finances",
     forum: "Forum",
+    login: "Connexion",
+    logout: "Déconnexion",
   },
   common: {
     loading: "Chargement…",

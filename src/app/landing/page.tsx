@@ -19,6 +19,7 @@ export default function LandingPage() {
         <span className="text-xl font-bold">Backline</span>
         <nav className="flex gap-4 text-sm">
           <Link href="/pricing" className="hover:underline">Tarifs</Link>
+          <Link href="/login" className="hover:underline">Se connecter</Link>
           <Link href="/signup" className="rounded bg-blue-600 px-3 py-1.5 text-white hover:bg-blue-700">
             Créer mon compte
           </Link>

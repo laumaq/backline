@@ -7,6 +7,10 @@ commentaires, setlists, planning, chat, tâches et mix.
 
 - **Créer un compte** : `/signup` (email + mot de passe). Un groupe est créé
   automatiquement à la première connexion (`/api/onboarding`).
+- **Se connecter** : `/login` (email + mot de passe, Supabase Auth). Après
+  connexion, le portail charge le groupe de l'utilisateur (`/api/my-group`)
+  au lieu du groupe par défaut ; « Déconnexion » dans la barre de navigation
+  revient au mode invité.
 - Le portail web historique fonctionne aussi en mode invité (identité locale
   dans le navigateur) pour un groupe unique.
 

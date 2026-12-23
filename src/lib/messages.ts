@@ -16,6 +16,8 @@ export type Messages = {
     tuner: string;
     finances: string;
     forum: string;
+    login: string;
+    logout: string;
   };
   metro: {
     title: string;

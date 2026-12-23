@@ -4,6 +4,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import { syncSessionToGroup } from "@/lib/auth";
 
 export default function SignupPage() {
   const router = useRouter();
@@ -32,6 +33,7 @@ export default function SignupPage() {
       });
       const out = await res.json();
       if (!res.ok) throw new Error(out.error ?? "Onboarding échoué");
+      await syncSessionToGroup();
       router.push("/");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Erreur");
