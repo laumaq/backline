@@ -521,7 +521,7 @@ export default function TrackPage() {
   const switchVersion = (targetId: string) => {
     const t = wsRef.current?.getCurrentTime?.();
     if (t && Number.isFinite(t)) window.sessionStorage.setItem(SEEK_KEY(targetId), String(t));
-    router.push(gp(`/trackstracks`));
+    router.push(gp(`/tracks`));
   };
 
   const post = async () => {
@@ -908,7 +908,7 @@ export default function TrackPage() {
         <div className="flex items-center gap-2">
           <h2 className="text-sm font-semibold">📄 {t("partitions.title")}</h2>
           <GLink
-            href={`/partitionspartitions`}
+            href={`/partitions`}
             className="ml-auto text-xs text-blue-600 hover:underline"
           >
             {t("partitions.allTracks")} →
@@ -916,7 +916,7 @@ export default function TrackPage() {
         </div>
         {partitions.length === 0 ? (
           <p className="text-xs text-zinc-500">
-            <GLink href={`/partitionspartitions`} className="text-blue-600 hover:underline">
+            <GLink href={`/partitions`} className="text-blue-600 hover:underline">
               {t("partitions.titlePh")}
             </GLink>
           </p>

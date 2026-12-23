@@ -215,7 +215,7 @@ export default function Home() {
                       <div className="h-8 flex-1 animate-pulse rounded bg-zinc-200 dark:bg-zinc-800" />
                     )}
                     <GLink
-                      href={`/trackstracks`}
+                      href={`/tracks`}
                       className="text-blue-600 hover:underline text-sm whitespace-nowrap"
                     >
                       {t("home.comments")}
@@ -248,7 +248,7 @@ export default function Home() {
                                 <div className="h-8 flex-1 animate-pulse rounded bg-zinc-200 dark:bg-zinc-800" />
                               )}
                               <GLink
-                                href={`/trackstracks`}
+                                href={`/tracks`}
                                 className="text-blue-600 hover:underline text-sm whitespace-nowrap"
                               >
                                 {t("home.comments")}

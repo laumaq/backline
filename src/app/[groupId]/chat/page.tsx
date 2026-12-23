@@ -116,7 +116,7 @@ export default function ChatPage() {
             </span>
             {m.track_id ? (
               <GLink
-                href={`/trackstracks`}
+                href={`/tracks`}
                 className="ml-2 text-blue-600 hover:underline"
               >
                 {m.body}

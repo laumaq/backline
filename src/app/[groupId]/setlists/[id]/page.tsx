@@ -147,7 +147,7 @@ export default function SetlistDetailPage() {
       })))
     );
     if (e2) setError(e2.message);
-    else router.push(gp(`/setlistssetlists`));
+    else router.push(gp(`/setlists`));
   };
 
   const copyLink = async () => {
@@ -199,7 +199,7 @@ export default function SetlistDetailPage() {
   if (error || !setlist)
     return (
       <main className="max-w-3xl mx-auto p-8 space-y-4">
-        <GLink href="/setlistssetlists" className="text-blue-600 text-sm">
+        <GLink href="/setlists" className="text-blue-600 text-sm">
           ← Setlists
         </GLink>
         <p className="text-red-600">Erreur : {error ?? "setlist introuvable"}</p>
@@ -218,7 +218,7 @@ export default function SetlistDetailPage() {
 
   return (
     <main className="max-w-3xl mx-auto p-8 space-y-6">
-      <GLink href="/setlistssetlists" className="text-blue-600 text-sm">
+      <GLink href="/setlists" className="text-blue-600 text-sm">
         ← Setlists
       </GLink>
       <div className="flex items-center gap-3 flex-wrap">
@@ -298,7 +298,7 @@ export default function SetlistDetailPage() {
             <span className="w-6 text-center font-semibold text-zinc-400">{i + 1}</span>
             <div className="flex-1 space-y-1">
               <div className="flex items-center gap-2 flex-wrap">
-                <GLink href={`/trackstracks`} className="font-medium hover:underline">
+                <GLink href={`/tracks`} className="font-medium hover:underline">
                   {it.track?.title ?? "?"}
                 </GLink>
                 {it.track?.duration ? (

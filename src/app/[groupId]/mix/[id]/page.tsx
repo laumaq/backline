@@ -211,7 +211,7 @@ export default function MixPage() {
     if (!project || !sourceTrack) return;
     if (!window.confirm(t("mix.deleteProject"))) return;
     await from("mix_projects").delete().eq("id", project.id);
-    router.push(gp(`/trackstracks`));
+    router.push(gp(`/tracks`));
   };
 
   const addClip = async (tr: TrackRow) => {
@@ -378,7 +378,7 @@ export default function MixPage() {
     <main className="max-w-5xl mx-auto p-6 space-y-4">
       <div className="flex items-center gap-3 flex-wrap">
         {sourceTrack && (
-          <GLink href={`/trackstracks`} className="text-blue-600 text-sm">
+          <GLink href={`/tracks`} className="text-blue-600 text-sm">
             {t("mix.back")}
           </GLink>
         )}

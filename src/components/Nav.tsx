@@ -2,6 +2,7 @@
 
 import { from } from "@/lib/group";
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import GLink from "@/components/GLink";
 import { loadIdentity, supabase } from "@/lib/supabase";
 import { LocaleSwitcher, useI18n } from "@/lib/i18n";
@@ -130,9 +131,9 @@ export default function Nav() {
         <GLink href="/record" className={link}>
           {t("nav.record")}
         </GLink>
-        <GLink href="/forum" className={link}>
+        <Link href="/forum" className={link}>
           {t("nav.forum")}
-        </GLink>
+        </Link>
         <GLink href="/notifications" className={`${link} relative`}>
           🔔
           {unread > 0 && (
@@ -142,9 +143,9 @@ export default function Nav() {
           )}
         </GLink>
         <span className="ml-auto flex items-center gap-3 shrink-0">
-          <GLink href="/groups" className={link} title={t("nav.myGroups")}>
+          <Link href="/groups" className={link} title={t("nav.myGroups")}>
             👥
-          </GLink>
+          </Link>
           <LocaleSwitcher />
           <GLink
             href="/upload"

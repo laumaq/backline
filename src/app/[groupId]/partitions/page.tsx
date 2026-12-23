@@ -224,7 +224,7 @@ function PartitionsInner() {
                     <>
                       {" · "}
                       <GLink
-                        href={`/trackstracks`}
+                        href={`/tracks`}
                         className="text-blue-600 hover:underline"
                       >
                         {p.track?.title ?? "…"}

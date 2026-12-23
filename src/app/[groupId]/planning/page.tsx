@@ -656,7 +656,7 @@ export default function PlanningPage() {
                     <>
                       {" · "}{t("planning.setlistLink")}{" "}
                       <GLink
-                        href={`/setlistssetlists`}
+                        href={`/setlists`}
                         className="text-blue-600 hover:underline"
                       >
                         {i.setlistName}

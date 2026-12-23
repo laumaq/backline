@@ -49,7 +49,7 @@ export default function SetlistsPage() {
       return;
     }
     setNewName("");
-    if (data) router.push(gp(`/setlistssetlists`));
+    if (data) router.push(gp(`/setlists`));
   };
 
   return (
@@ -84,7 +84,7 @@ export default function SetlistsPage() {
         {setlists.map((s) => (
           <GLink
             key={s.id}
-            href={`/setlistssetlists`}
+            href={`/setlists`}
             className="block rounded-lg border bg-white dark:bg-zinc-900 dark:border-zinc-800 shadow-sm p-4 hover:border-blue-400"
           >
             <p className="font-semibold">{s.name}</p>
