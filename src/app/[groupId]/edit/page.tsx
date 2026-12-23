@@ -516,7 +516,7 @@ export default function EditPage() {
       )}
 
       <div>
-        <GLink href={gp("/")} className="rounded border px-4 py-2 text-sm">
+        <GLink href="/" className="rounded border px-4 py-2 text-sm">
           Annuler
         </GLink>
       </div>

@@ -378,7 +378,7 @@ export default function MixPage() {
     <main className="max-w-5xl mx-auto p-6 space-y-4">
       <div className="flex items-center gap-3 flex-wrap">
         {sourceTrack && (
-          <GLink href={gp(`/trackstracks`)} className="text-blue-600 text-sm">
+          <GLink href={`/trackstracks`} className="text-blue-600 text-sm">
             {t("mix.back")}
           </GLink>
         )}

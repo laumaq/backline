@@ -74,7 +74,7 @@ export default function DashboardPage() {
         {TOOLS.map((k) => (
           <GLink
             key={k}
-            href={gp(TOOL_PATH[k])}
+            href={TOOL_PATH[k]}
             className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 text-center text-sm font-medium hover:border-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950"
           >
             {t(k)}
@@ -85,7 +85,7 @@ export default function DashboardPage() {
       <section>
         <div className="flex items-baseline justify-between mb-3">
           <h2 className="text-lg font-semibold">{t("dash.recentTracks")}</h2>
-          <GLink href={gp("/tracks")} className="text-sm text-blue-600">
+          <GLink href="/tracks" className="text-sm text-blue-600">
             {t("dash.openTracks")}
           </GLink>
         </div>
@@ -96,7 +96,7 @@ export default function DashboardPage() {
             {tracks.map((tr) => (
               <li key={tr.id}>
                 <GLink
-                  href={gp(`/tracks/${tr.id}`)}
+                  href={`/tracks/${tr.id}`}
                   className="flex items-center justify-between px-4 py-3 hover:bg-zinc-50 dark:hover:bg-zinc-900"
                 >
                   <span className="font-medium">{tr.title}</span>

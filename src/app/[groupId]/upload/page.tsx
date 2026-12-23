@@ -349,7 +349,7 @@ export default function UploadPage() {
         >
           {busy ? "Envoi…" : "Uploader"}
         </button>
-        <GLink href={gp("/")} className="rounded border px-4 py-2 text-sm">
+        <GLink href="/" className="rounded border px-4 py-2 text-sm">
           Annuler
         </GLink>
       </div>

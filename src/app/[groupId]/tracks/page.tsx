@@ -148,7 +148,7 @@ export default function Home() {
           <div className="rounded-lg border border-dashed p-8 text-center text-zinc-500">
             <p>{t("home.empty")}</p>
             <GLink
-              href={gp("/uploadupload")}
+              href="/uploadupload"
               className="mt-3 inline-block rounded bg-blue-600 px-4 py-2 text-white hover:bg-blue-700"
             >
               {t("home.uploadFirst")}
@@ -215,7 +215,7 @@ export default function Home() {
                       <div className="h-8 flex-1 animate-pulse rounded bg-zinc-200 dark:bg-zinc-800" />
                     )}
                     <GLink
-                      href={gp(`/trackstracks`)}
+                      href={`/trackstracks`}
                       className="text-blue-600 hover:underline text-sm whitespace-nowrap"
                     >
                       {t("home.comments")}
@@ -248,7 +248,7 @@ export default function Home() {
                                 <div className="h-8 flex-1 animate-pulse rounded bg-zinc-200 dark:bg-zinc-800" />
                               )}
                               <GLink
-                                href={gp(`/trackstracks`)}
+                                href={`/trackstracks`}
                                 className="text-blue-600 hover:underline text-sm whitespace-nowrap"
                               >
                                 {t("home.comments")}

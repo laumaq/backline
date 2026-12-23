@@ -93,47 +93,47 @@ export default function Nav() {
   return (
     <nav className="border-b bg-[#161310]/85 backdrop-blur sticky top-0 z-20">
       <div className="max-w-5xl mx-auto px-8 py-3 flex items-center gap-5 overflow-x-auto">
-        <GLink href={gp("/")} className="flex items-center gap-2 font-semibold text-zinc-900 dark:text-white shrink-0">
+        <GLink href="/" className="flex items-center gap-2 font-semibold text-zinc-900 dark:text-white shrink-0">
           <Logo size={26} />
           Backline
         </GLink>
-        <GLink href={gp("/")} className={link}>
+        <GLink href="/" className={link}>
           {t("nav.dashboard")}
         </GLink>
-        <GLink href={gp("/tracks")} className={link}>
+        <GLink href="/tracks" className={link}>
           {t("nav.tracks")}
         </GLink>
-        <GLink href={gp("/setlists")} className={link}>
+        <GLink href="/setlists" className={link}>
           {t("nav.setlists")}
         </GLink>
-        <GLink href={gp("/tasks")} className={link}>
+        <GLink href="/tasks" className={link}>
           {t("nav.tasks")}
         </GLink>
-        <GLink href={gp("/planning")} className={link}>
+        <GLink href="/planning" className={link}>
           {t("nav.planning")}
         </GLink>
-        <GLink href={gp("/chat")} className={link}>
+        <GLink href="/chat" className={link}>
           {t("nav.chat")}
         </GLink>
-        <GLink href={gp("/finances")} className={link}>
+        <GLink href="/finances" className={link}>
           {t("nav.finances")}
         </GLink>
-        <GLink href={gp("/partitions")} className={link}>
+        <GLink href="/partitions" className={link}>
           {t("nav.partitions")}
         </GLink>
-        <GLink href={gp("/metro")} className={link}>
+        <GLink href="/metro" className={link}>
           {t("nav.metro")}
         </GLink>
-        <GLink href={gp("/tuner")} className={link}>
+        <GLink href="/tuner" className={link}>
           {t("nav.tuner")}
         </GLink>
-        <GLink href={gp("/record")} className={link}>
+        <GLink href="/record" className={link}>
           {t("nav.record")}
         </GLink>
         <GLink href="/forum" className={link}>
           {t("nav.forum")}
         </GLink>
-        <GLink href={gp("/notifications")} className={`${link} relative`}>
+        <GLink href="/notifications" className={`${link} relative`}>
           🔔
           {unread > 0 && (
             <span className="absolute -top-1.5 -right-3 rounded-full bg-blue-600 px-1.5 py-px text-[10px] text-white">
@@ -147,7 +147,7 @@ export default function Nav() {
           </GLink>
           <LocaleSwitcher />
           <GLink
-            href={gp("/upload")}
+            href="/upload"
             className="inline-block rounded bg-blue-600 px-3 py-1.5 text-sm text-white hover:bg-blue-700"
           >
             {t("nav.upload")}
