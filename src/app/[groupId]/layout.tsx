@@ -6,6 +6,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
+import Link from "next/link";
 import { useParams, usePathname, useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { Splash } from "@/components/Logo";
@@ -13,7 +14,8 @@ import { Splash } from "@/components/Logo";
 type GateState =
   | { kind: "loading" }
   | { kind: "ok" }
-  | { kind: "redirect"; to: string };
+  | { kind: "redirect"; to: string }
+  | { kind: "error"; message: string };
 
 export default function GroupLayout({ children }: { children: ReactNode }) {
   const params = useParams<{ groupId: string }>();
@@ -39,7 +41,8 @@ export default function GroupLayout({ children }: { children: ReactNode }) {
       });
       if (cancelled) return;
       if (!res.ok) {
-        setGate({ kind: "redirect", to: "/groups" });
+        if (res.status === 401) setGate({ kind: "redirect", to: "/groups" });
+        else setGate({ kind: "error", message: `API my-groups: ${res.status} ${res.statusText}` });
         return;
       }
       const { groups } = (await res.json()) as {
@@ -60,6 +63,17 @@ export default function GroupLayout({ children }: { children: ReactNode }) {
     if (gate.kind === "redirect") router.replace(gate.to);
   }, [gate, router]);
 
+  if (gate.kind === "error") {
+    return (
+      <main className="max-w-lg mx-auto p-10 text-center space-y-3">
+        <p className="text-red-400">{gate.message}</p>
+        <p className="text-sm text-zinc-500">
+          Session présente mais vérification du groupe impossible. Réessaie ou reconnecte-toi.
+        </p>
+        <Link href="/groups" className="text-blue-600 underline">← /groups</Link>
+      </main>
+    );
+  }
   if (gate.kind !== "ok") return <Splash />;
   return <>{children}</>;
 }

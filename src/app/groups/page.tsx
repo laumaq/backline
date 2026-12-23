@@ -33,6 +33,7 @@ export default function GroupsPage() {
   const router = useRouter();
   const [state, setState] = useState<"loading" | "ready" | "anon">("loading");
   const [data, setData] = useState<MyGroups | null>(null);
+  const [apiError, setApiError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -51,9 +52,14 @@ export default function GroupsPage() {
       if (res.ok) {
         setData(await res.json());
         setState("ready");
-      } else {
+      } else if (res.status === 401) {
         setState("anon");
         router.replace("/login?next=/groups");
+      } else {
+        // API KO (ex. service role absent) : on reste ici, avec l'erreur
+        setApiError(`${res.status} ${res.statusText}`);
+        setData(null);
+        setState("ready");
       }
     })();
     return () => {
@@ -69,6 +75,12 @@ export default function GroupsPage() {
     <main className="max-w-3xl mx-auto p-6 sm:p-10">
       <h1 className="text-2xl font-bold mb-1">{t("groups.title")}</h1>
       <p className="text-sm text-zinc-500 mb-8">{t("groups.subtitle")}</p>
+
+      {apiError && (
+        <p className="mb-6 rounded-lg border border-red-800 bg-red-950/50 p-3 text-sm text-red-300">
+          API my-groups: {apiError}
+        </p>
+      )}
 
       {groups.length === 0 ? (
         // Aucun groupe : formulaire de création en pleine page

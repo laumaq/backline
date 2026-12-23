@@ -61,14 +61,14 @@ export default function SignupPage() {
         />
         <input
           className="w-full rounded border px-3 py-2 bg-transparent"
-          type="email"
+          type="email" autoComplete="email"
           placeholder={t("auth.email")}
           value={email}
           onChange={(e) => setEmail(e.target.value)}
         />
         <input
           className="w-full rounded border px-3 py-2 bg-transparent"
-          type="password"
+          type="password" autoComplete="current-password"
           placeholder={t("auth.password")}
           value={password}
           onChange={(e) => setPassword(e.target.value)}
