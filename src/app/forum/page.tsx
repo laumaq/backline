@@ -4,7 +4,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { from, groupPayload, GROUP_ID } from "@/lib/group";
+import { from, groupPayload, getGroupId } from "@/lib/group";
 
 type Topic = {
   id: string;
@@ -22,7 +22,7 @@ export default function ForumPage() {
   const load = () =>
     from("forum_topics")
       .select("*")
-      .or(`group_id.is.null,group_id.eq.${GROUP_ID}`)
+      .or(`group_id.is.null,group_id.eq.${getGroupId()}`)
       .order("created_at", { ascending: false })
       .then(({ data, error: err }) => {
         if (err) setError(err.message);

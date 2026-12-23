@@ -1,12 +1,21 @@
 // Scoping tenant côté front : toutes les requêtes passent par from() /
 // groupPayload() pour être automatiquement filtrées par group_id.
-// Le portail historique (anon) utilise le groupe par défaut ; l'app cloud
-// (auth) filtrera par le groupe de l'utilisateur via la même constante
-// (NEXT_PUBLIC_GROUP_ID ou groupe par défaut).
+// Le groupe courant est résolu par getGroupId() (session Auth -> groupe de
+// l'utilisateur, persisté en localStorage) ; sans session, repli sur le
+// groupe par défaut (portail historique anon). Côté serveur (routes API),
+// utiliser GROUP_ID comme repli et résoudre le groupe via le token Bearer.
 import { supabase } from "@/lib/supabase";
+import {
+  getDefaultGroupId,
+  getGroupId,
+  setGroupId,
+  subscribeGroup,
+} from "@/lib/groupId";
 
-export const GROUP_ID =
-  process.env.NEXT_PUBLIC_GROUP_ID ?? "00000000-0000-0000-0000-000000000001";
+export { getGroupId, setGroupId, subscribeGroup };
+
+/** Groupe par défaut (constante) — repli anon / serveur. */
+export const GROUP_ID = getDefaultGroupId();
 
 /** Tables qui portent un group_id (voir supabase/tenants.sql). */
 export const TABLES_WITH_GROUP = new Set([
@@ -40,8 +49,10 @@ export const TABLES_WITH_GROUP = new Set([
 /**
  * from() scopé : sur les tables qui portent un group_id, chaque requête
  * (select/insert/update/upsert/delete) est automatiquement chaînée avec
- * .eq('group_id', GROUP_ID). Les autres tables (ex. groups) passent telles
- * quelles. Implémenté en Proxy pour préserver tout le chaînage supabase-js
+ * .eq('group_id', getGroupId()) — résolu à l'appel, pas au chargement du
+ * module, pour prendre en compte une connexion en cours de session.
+ * Les autres tables (ex. groups) passent telles quelles.
+ * Implémenté en Proxy pour préserver tout le chaînage supabase-js
  * (.eq n'existe qu'après select/insert/... sur cette version).
  */
 type FromResult = ReturnType<typeof supabase.from>;
@@ -64,7 +75,10 @@ export function from(table: string): FromResult {
             args,
           );
           return b && typeof b.eq === "function"
-            ? (b.eq as (c: string, val: string) => unknown)("group_id", GROUP_ID)
+            ? (b.eq as (c: string, val: string) => unknown)(
+                "group_id",
+                getGroupId(),
+              )
             : b;
         };
       }
@@ -80,7 +94,10 @@ export function from(table: string): FromResult {
 export function groupPayload<T>(table: string, data: T): T {
   if (!TABLES_WITH_GROUP.has(table)) return data;
   if (Array.isArray(data)) {
-    return data.map((row) => ({ ...(row as object), group_id: GROUP_ID })) as T;
+    return data.map((row) => ({
+      ...(row as object),
+      group_id: getGroupId(),
+    })) as T;
   }
-  return { ...(data as object), group_id: GROUP_ID } as T;
+  return { ...(data as object), group_id: getGroupId() } as T;
 }

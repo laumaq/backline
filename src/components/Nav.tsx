@@ -4,11 +4,31 @@ import { from } from "@/lib/group";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { loadIdentity, supabase } from "@/lib/supabase";
+import { signOutAndReset } from "@/lib/auth";
 import { LocaleSwitcher, useI18n } from "@/lib/i18n";
 
 export default function Nav() {
   const { t } = useI18n();
   const [unread, setUnread] = useState(0);
+  const [userEmail, setUserEmail] = useState<string | null>(null);
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => {
+      setUserEmail(data.session?.user?.email ?? null);
+    });
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      setUserEmail(session?.user?.email ?? null);
+    });
+    return () => sub.subscription.unsubscribe();
+  }, []);
+
+  const logout = async () => {
+    await signOutAndReset();
+    // Rechargement complet volontaire : efface toutes les données du tenant
+    // précédemment chargé en mémoire (post-logout sur poste partagé).
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+    window.location.assign("/");
+  };
 
   useEffect(() => {
     const me = loadIdentity();
@@ -90,6 +110,19 @@ export default function Nav() {
         </Link>
         <span className="ml-auto flex items-center gap-3">
           <LocaleSwitcher />
+          {userEmail ? (
+            <button
+              onClick={logout}
+              className={link}
+              title={userEmail}
+            >
+              {t("nav.logout")}
+            </button>
+          ) : (
+            <Link href="/login" className={link}>
+              {t("nav.login")}
+            </Link>
+          )}
           <Link
             href="/upload"
             className="inline-block rounded bg-blue-600 px-3 py-1.5 text-sm text-white hover:bg-blue-700"

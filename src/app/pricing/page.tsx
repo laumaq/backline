@@ -5,7 +5,7 @@
 
 import { useEffect, useState } from "react";
 import { useI18n } from "@/lib/i18n";
-import { GROUP_ID } from "@/lib/group";
+import { getGroupId } from "@/lib/group";
 
 const PLANS = [
   {
@@ -51,7 +51,7 @@ export default function PricingPage() {
       const res = await fetch("/api/paddle/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ group_id: GROUP_ID, price_id: priceId }),
+        body: JSON.stringify({ group_id: getGroupId(), price_id: priceId }),
       });
       const data = await res.json();
       if (!res.ok || !data.checkout_url) throw new Error(data.error ?? "checkout indisponible");
