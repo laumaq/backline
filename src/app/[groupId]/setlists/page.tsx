@@ -53,7 +53,7 @@ export default function SetlistsPage() {
   };
 
   return (
-    <main className="max-w-3xl mx-auto p-4 sm:p-8 space-y-6">
+    <main className="w-full max-w-5xl mx-auto p-4 sm:p-8 space-y-6">
       <h1 className="text-3xl font-bold">{t("setlists.title")}</h1>
 
       <div className="flex gap-2">

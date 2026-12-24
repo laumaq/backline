@@ -87,7 +87,7 @@ export default function ChatPage() {
   };
 
   return (
-    <main className="max-w-3xl mx-auto p-4 sm:p-8 space-y-4 w-full">
+    <main className="w-full max-w-5xl mx-auto p-4 sm:p-8 space-y-4 w-full">
       <div className="flex items-center gap-3">
         <h1 className="text-3xl font-bold">{t("chat.title")}</h1>
         <select

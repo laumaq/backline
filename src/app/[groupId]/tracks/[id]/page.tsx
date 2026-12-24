@@ -826,7 +826,7 @@ export default function TrackPage() {
 
   if (!track)
     return (
-      <main className="max-w-3xl mx-auto p-4 sm:p-8">
+      <main className="w-full max-w-5xl mx-auto p-4 sm:p-8">
         <div className="h-6 w-40 animate-pulse rounded bg-zinc-200 dark:bg-zinc-800" />
       </main>
     );
@@ -835,7 +835,7 @@ export default function TrackPage() {
   // Rendu
   // -------------------------------------------------------------------------
   return (
-    <main className="max-w-3xl mx-auto p-4 sm:p-8 space-y-6">
+    <main className="w-full max-w-5xl mx-auto p-4 sm:p-8 space-y-6">
       <GLink href="/" className="text-blue-600 text-sm">
         ← Retour
       </GLink>

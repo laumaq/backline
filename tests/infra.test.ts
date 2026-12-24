@@ -50,7 +50,7 @@ test("clés internes renommées de façon cohérente (producteur = consommateur)
 });
 
 test("marque Backline présente là où il faut", () => {
-  const nav = readFileSync(join(ROOT, "src/components/Nav.tsx"), "utf8");
+  const nav = readFileSync(join(ROOT, "src/components/AppShell.tsx"), "utf8");
   const layout = readFileSync(join(ROOT, "src/app/layout.tsx"), "utf8");
   const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
   assert.match(nav, /\bBackline\b/);

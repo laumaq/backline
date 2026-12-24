@@ -99,7 +99,7 @@ export default function FinancesPage() {
   const me = loadIdentity();
 
   return (
-    <main className="max-w-3xl mx-auto px-8 py-8">
+    <main className="w-full max-w-5xl mx-auto px-8 py-8">
       <h1 className="text-2xl font-semibold mb-1">Finances du groupe</h1>
       <p className="text-sm text-zinc-500 mb-6">
         Trésorerie constatée : <strong>{cash.toFixed(2)} €</strong> — soldes par

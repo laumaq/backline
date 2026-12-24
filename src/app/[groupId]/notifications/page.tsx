@@ -107,7 +107,7 @@ export default function NotificationsPage() {
   const unread = items.filter((i) => !i.read_at).length;
 
   return (
-    <main className="max-w-3xl mx-auto p-4 sm:p-8 space-y-6">
+    <main className="w-full max-w-5xl mx-auto p-4 sm:p-8 space-y-6">
       <h1 className="text-3xl font-bold">{t("notif.title")}</h1>
       {loading && <p className="text-zinc-500">{t("common.loading")}</p>}
 

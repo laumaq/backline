@@ -192,13 +192,13 @@ export default function SetlistDetailPage() {
 
   if (loading)
     return (
-      <main className="max-w-3xl mx-auto p-4 sm:p-8">
+      <main className="w-full max-w-5xl mx-auto p-4 sm:p-8">
         <div className="h-6 w-48 animate-pulse rounded bg-zinc-200 dark:bg-zinc-800" />
       </main>
     );
   if (error || !setlist)
     return (
-      <main className="max-w-3xl mx-auto p-4 sm:p-8 space-y-4">
+      <main className="w-full max-w-5xl mx-auto p-4 sm:p-8 space-y-4">
         <GLink href="/setlists" className="text-blue-600 text-sm">
           ← Setlists
         </GLink>
@@ -217,7 +217,7 @@ export default function SetlistDetailPage() {
     .sort((a, b) => a.title.localeCompare(b.title));
 
   return (
-    <main className="max-w-3xl mx-auto p-4 sm:p-8 space-y-6">
+    <main className="w-full max-w-5xl mx-auto p-4 sm:p-8 space-y-6">
       <GLink href="/setlists" className="text-blue-600 text-sm">
         ← Setlists
       </GLink>

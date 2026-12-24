@@ -93,7 +93,7 @@ export default function Home() {
   });
 
   return (
-    <main className="max-w-3xl mx-auto p-4 sm:p-8 space-y-10">
+    <main className="w-full max-w-5xl mx-auto p-4 sm:p-8 space-y-10">
         <h1 className="text-3xl font-bold">{t("home.title")}</h1>
 
         <div className="flex gap-2 flex-wrap items-center">
