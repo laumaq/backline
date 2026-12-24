@@ -87,7 +87,7 @@ export default function ChatPage() {
   };
 
   return (
-    <main className="max-w-3xl mx-auto p-8 space-y-4 w-full">
+    <main className="max-w-3xl mx-auto p-4 sm:p-8 space-y-4 w-full">
       <div className="flex items-center gap-3">
         <h1 className="text-3xl font-bold">{t("chat.title")}</h1>
         <select
@@ -109,14 +109,14 @@ export default function ChatPage() {
           <p className="text-zinc-500">{t("chat.empty")}</p>
         )}
         {messages.map((m) => (
-          <div key={m.id} className="text-sm">
+          <div key={m.id} className="text-sm break-words">
             <span className="font-semibold">{m.author?.name ?? "?"}</span>
             <span className="ml-2 text-xs text-zinc-400">
               {new Date(m.created_at).toLocaleString("fr-BE")}
             </span>
             {m.track_id ? (
               <GLink
-                href={`/tracks`}
+                href={`/tracks/${m.track_id}`}
                 className="ml-2 text-blue-600 hover:underline"
               >
                 {m.body}

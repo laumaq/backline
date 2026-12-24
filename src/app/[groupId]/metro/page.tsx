@@ -97,7 +97,7 @@ export default function MetroPage() {
   const inputCls = "rounded border p-2 dark:bg-zinc-900 dark:border-zinc-700";
 
   return (
-    <main className="max-w-xl mx-auto p-8 space-y-6">
+    <main className="max-w-xl mx-auto p-4 sm:p-8 space-y-6">
       <h1 className="text-3xl font-bold">🎵 {t("metro.title")}</h1>
 
       <div className="text-center">

@@ -16,7 +16,7 @@ const pl: Messages = {
     finances: "Finanse",
     forum: "Forum",
     
-    login: "Zaloguj się",dashboard: "Panel", myGroups: "Moje grupy", signup: "Utwórz konto", pricing: "Cennik"},
+    login: "Zaloguj się",dashboard: "Panel", myGroups: "Moje grupy", signup: "Utwórz konto", pricing: "Cennik", menu: "Menu"},
   common: {
     loading: "Ładowanie…",
     add: "Dodaj",

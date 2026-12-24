@@ -521,7 +521,7 @@ export default function TrackPage() {
   const switchVersion = (targetId: string) => {
     const t = wsRef.current?.getCurrentTime?.();
     if (t && Number.isFinite(t)) window.sessionStorage.setItem(SEEK_KEY(targetId), String(t));
-    router.push(gp(`/tracks`));
+    router.push(gp(`/tracks/${targetId}`));
   };
 
   const post = async () => {
@@ -728,7 +728,7 @@ export default function TrackPage() {
       .insert(groupPayload("mix_projects", { track_id: id, name, author_id: me || null }))
       .select("id")
       .single();
-    if (!error && data) router.push(gp(`/mixmix`));
+    if (!error && data) router.push(gp(`/mix/${data.id}`));
   };
 
   const saveMeta = async () => {
@@ -826,7 +826,7 @@ export default function TrackPage() {
 
   if (!track)
     return (
-      <main className="max-w-3xl mx-auto p-8">
+      <main className="max-w-3xl mx-auto p-4 sm:p-8">
         <div className="h-6 w-40 animate-pulse rounded bg-zinc-200 dark:bg-zinc-800" />
       </main>
     );
@@ -835,7 +835,7 @@ export default function TrackPage() {
   // Rendu
   // -------------------------------------------------------------------------
   return (
-    <main className="max-w-3xl mx-auto p-8 space-y-6">
+    <main className="max-w-3xl mx-auto p-4 sm:p-8 space-y-6">
       <GLink href="/" className="text-blue-600 text-sm">
         ← Retour
       </GLink>
@@ -908,7 +908,7 @@ export default function TrackPage() {
         <div className="flex items-center gap-2">
           <h2 className="text-sm font-semibold">📄 {t("partitions.title")}</h2>
           <GLink
-            href={`/partitions`}
+            href={`/partitions?track=${id}`}
             className="ml-auto text-xs text-blue-600 hover:underline"
           >
             {t("partitions.allTracks")} →
@@ -916,7 +916,7 @@ export default function TrackPage() {
         </div>
         {partitions.length === 0 ? (
           <p className="text-xs text-zinc-500">
-            <GLink href={`/partitions`} className="text-blue-600 hover:underline">
+            <GLink href={`/partitions?track=${id}`} className="text-blue-600 hover:underline">
               {t("partitions.titlePh")}
             </GLink>
           </p>
@@ -1264,7 +1264,7 @@ export default function TrackPage() {
           ＋ commenter à ce moment
         </button>
         <GLink
-          href={`/editedit`}
+          href={`/edit?base=${id}`}
           className="rounded border px-4 py-2 text-sm hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
         >
           ✂️ Remplacer une section…
@@ -1278,7 +1278,7 @@ export default function TrackPage() {
               {mixProjects.map((p) => (
                 <GLink
                   key={p.id}
-                  href={`/mixmix`}
+                  href={`/mix/${p.id}`}
                   className="block px-2 py-1 text-sm rounded hover:bg-zinc-100 dark:hover:bg-zinc-800"
                 >
                   🎚 {p.name}

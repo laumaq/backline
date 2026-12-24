@@ -367,7 +367,7 @@ export default function EditPage() {
   );
 
   return (
-    <main className="max-w-xl mx-auto p-8 space-y-4">
+    <main className="max-w-xl mx-auto p-4 sm:p-8 space-y-4">
       <h1 className="text-2xl font-bold">Éditer un morceau</h1>
       <p className="text-sm text-zinc-500">
         Remplace une section du morceau de base par un extrait d&apos;un autre
@@ -417,7 +417,7 @@ export default function EditPage() {
             )}
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-sm font-medium" htmlFor="fade">
                 Raccord doux (crossfade, s) — 0 = coupe sèche

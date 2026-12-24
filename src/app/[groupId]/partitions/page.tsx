@@ -17,7 +17,7 @@ import { Partition, Track } from "@/lib/types";
 
 export default function PartitionsPage() {
   return (
-    <Suspense fallback={<main className="max-w-3xl mx-auto p-8" />}>
+    <Suspense fallback={<main className="max-w-3xl mx-auto p-4 sm:p-8" />}>
       <PartitionsInner />
     </Suspense>
   );
@@ -136,7 +136,7 @@ function PartitionsInner() {
   const inputCls = "rounded border p-2 dark:bg-zinc-900 dark:border-zinc-700";
 
   return (
-    <main className="max-w-3xl mx-auto p-8 space-y-6">
+    <main className="max-w-3xl mx-auto p-4 sm:p-8 space-y-6">
       <h1 className="text-3xl font-bold">{t("partitions.title")}</h1>
       {error && <p className="text-red-600">{error}</p>}
       {loading && <p className="text-zinc-500">{t("common.loading")}</p>}
@@ -224,7 +224,7 @@ function PartitionsInner() {
                     <>
                       {" · "}
                       <GLink
-                        href={`/tracks`}
+                        href={`/tracks/${p.track_id}`}
                         className="text-blue-600 hover:underline"
                       >
                         {p.track?.title ?? "…"}

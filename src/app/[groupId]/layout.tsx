@@ -65,7 +65,7 @@ export default function GroupLayout({ children }: { children: ReactNode }) {
 
   if (gate.kind === "error") {
     return (
-      <main className="max-w-lg mx-auto p-10 text-center space-y-3">
+      <main className="max-w-lg mx-auto p-6 sm:p-10 text-center space-y-3">
         <p className="text-red-400">{gate.message}</p>
         <p className="text-sm text-zinc-500">
           Session présente mais vérification du groupe impossible. Réessaie ou reconnecte-toi.

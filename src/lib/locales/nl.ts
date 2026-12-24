@@ -16,7 +16,7 @@ const nl: Messages = {
     finances: "Financiën",
     forum: "Forum",
     
-    login: "Inloggen",dashboard: "Dashboard", myGroups: "Mijn groepen", signup: "Account aanmaken", pricing: "Prijzen"},
+    login: "Inloggen",dashboard: "Dashboard", myGroups: "Mijn groepen", signup: "Account aanmaken", pricing: "Prijzen", menu: "Menu"},
   common: {
     loading: "Laden…",
     add: "Toevoegen",

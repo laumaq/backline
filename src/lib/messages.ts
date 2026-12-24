@@ -21,6 +21,7 @@ export type Messages = {
     pricing: string;
     dashboard: string;
     myGroups: string;
+    menu: string;
   };
   landing: {
     heroTitle: string;

@@ -60,7 +60,7 @@ export default function DashboardPage() {
   }, [params.groupId]);
 
   return (
-    <main className="max-w-5xl mx-auto p-6 space-y-8">
+    <main className="max-w-5xl mx-auto p-4 sm:p-6 space-y-8">
       <header>
         <h1 className="text-2xl font-bold">
           {t("dash.title")} — {groupName}

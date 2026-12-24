@@ -187,7 +187,7 @@ export default function RecordPage() {
   };
 
   return (
-    <main className="max-w-xl mx-auto p-8 space-y-4">
+    <main className="max-w-xl mx-auto p-4 sm:p-8 space-y-4">
       <h1 className="text-2xl font-bold">Enregistrer un morceau</h1>
 
       <div className="flex items-center gap-3">
@@ -267,7 +267,7 @@ export default function RecordPage() {
             </p>
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-sm font-medium" htmlFor="date">
                 Date d&apos;enregistrement

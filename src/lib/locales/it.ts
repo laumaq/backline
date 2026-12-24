@@ -16,7 +16,7 @@ const it: Messages = {
     finances: "Finanze",
     forum: "Forum",
     
-    login: "Accedi",dashboard: "Pannello", myGroups: "I miei gruppi", signup: "Crea account", pricing: "Prezzi"},
+    login: "Accedi",dashboard: "Pannello", myGroups: "I miei gruppi", signup: "Crea account", pricing: "Prezzi", menu: "Menu"},
   common: {
     loading: "Caricamento…",
     add: "Aggiungi",

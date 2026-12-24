@@ -72,7 +72,7 @@ export default function GroupsPage() {
   const groups = data?.groups ?? [];
 
   return (
-    <main className="max-w-3xl mx-auto p-6 sm:p-10">
+    <main className="max-w-3xl mx-auto p-4 sm:p-6 sm:p-10">
       <h1 className="text-2xl font-bold mb-1">{t("groups.title")}</h1>
       <p className="text-sm text-zinc-500 mb-8">{t("groups.subtitle")}</p>
 

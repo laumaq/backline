@@ -49,11 +49,11 @@ export default function SetlistsPage() {
       return;
     }
     setNewName("");
-    if (data) router.push(gp(`/setlists`));
+    if (data) router.push(gp(`/setlists/${data.id}`));
   };
 
   return (
-    <main className="max-w-3xl mx-auto p-8 space-y-6">
+    <main className="max-w-3xl mx-auto p-4 sm:p-8 space-y-6">
       <h1 className="text-3xl font-bold">{t("setlists.title")}</h1>
 
       <div className="flex gap-2">
@@ -84,7 +84,7 @@ export default function SetlistsPage() {
         {setlists.map((s) => (
           <GLink
             key={s.id}
-            href={`/setlists`}
+            href={`/setlists/${s.id}`}
             className="block rounded-lg border bg-white dark:bg-zinc-900 dark:border-zinc-800 shadow-sm p-4 hover:border-blue-400"
           >
             <p className="font-semibold">{s.name}</p>

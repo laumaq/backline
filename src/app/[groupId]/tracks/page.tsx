@@ -93,7 +93,7 @@ export default function Home() {
   });
 
   return (
-    <main className="max-w-3xl mx-auto p-8 space-y-10">
+    <main className="max-w-3xl mx-auto p-4 sm:p-8 space-y-10">
         <h1 className="text-3xl font-bold">{t("home.title")}</h1>
 
         <div className="flex gap-2 flex-wrap items-center">
@@ -148,7 +148,7 @@ export default function Home() {
           <div className="rounded-lg border border-dashed p-8 text-center text-zinc-500">
             <p>{t("home.empty")}</p>
             <GLink
-              href="/uploadupload"
+              href="/upload"
               className="mt-3 inline-block rounded bg-blue-600 px-4 py-2 text-white hover:bg-blue-700"
             >
               {t("home.uploadFirst")}
@@ -208,14 +208,14 @@ export default function Home() {
                       ))}
                     </div>
                   )}
-                  <div className="flex items-center gap-4">
+                  <div className="flex items-center gap-4 flex-wrap">
                     {latestUrl ? (
-                      <audio controls src={latestUrl} className="flex-1" preload="none" />
+                      <audio controls src={latestUrl} className="flex-1 min-w-0 max-w-full" preload="none" />
                     ) : (
                       <div className="h-8 flex-1 animate-pulse rounded bg-zinc-200 dark:bg-zinc-800" />
                     )}
                     <GLink
-                      href={`/tracks`}
+                      href={`/tracks/${latest.id}`}
                       className="text-blue-600 hover:underline text-sm whitespace-nowrap"
                     >
                       {t("home.comments")}
@@ -241,14 +241,14 @@ export default function Home() {
                               {t("home.recordedOn")} {frDate(v.recording_date)}
                               {v.version_label ? ` · ${v.version_label}` : ""}
                             </p>
-                            <div className="flex items-center gap-4">
+                            <div className="flex items-center gap-4 flex-wrap">
                               {url ? (
-                                <audio controls src={url} className="flex-1" preload="none" />
+                                <audio controls src={url} className="flex-1 min-w-0 max-w-full" preload="none" />
                               ) : (
                                 <div className="h-8 flex-1 animate-pulse rounded bg-zinc-200 dark:bg-zinc-800" />
                               )}
                               <GLink
-                                href={`/tracks`}
+                                href={`/tracks/${v.id}`}
                                 className="text-blue-600 hover:underline text-sm whitespace-nowrap"
                               >
                                 {t("home.comments")}
