@@ -50,3 +50,38 @@ update members set user_id = '<auth uid>' where id = '<member id>';
 ## Diagnostic « authentifié mais pas de groupe »
 
 Cause : aucune ligne `members` avec `user_id = auth.uid()` (ou `group_id` null sur ce membre). `my_group_id()` et `/api/my-groups` retournent alors vide. La page `/groups` affiche l'uid et la commande SQL ci-dessus (carte « Compte non lié »).
+
+## Alignement app Flutter (mobile/) — 2026-12
+
+L'app suit le même modèle multi-groupes que le web :
+
+- `mobile/lib/core/group_scope.dart` : `myGroupIds()` lit le **RPC `my_group_ids()`**
+  (même source de vérité que les policies RLS « tenant » web) ; le **groupe actif
+  est persisté** (SharedPreferences `backline.active_group`) et restauré au
+  démarrage s'il est toujours valide. `currentGroupId()` / `withGroupId()` /
+  `withGroupIdAll()` restent obligatoires sur tout insert/upsert.
+- `mobile/lib/features/auth/groups_screen.dart` (`/groups`) : picker façon web
+  (cercles logo + nom, groupe actif surligné) + carte « + » ; **sans aucun groupe,
+  formulaire de création pleine page** (avec indice « compte non lié » si
+  `members.user_id` est vide). Création = insert `groups` + `group_members`
+  (role `owner`) + `members` si absent — même logique que `POST /api/groups`.
+- `AuthGate` : pas de session → login ; aucun groupe → `/groups` (création) ;
+  groupe actif valide → home. Le drawer latéral a une entrée « Mes groupes ».
+- Chat mobile filtré par `group_id = currentGroupId()` (même isolation que le web).
+
+### Vérification avant release mobile
+
+`flutter analyze` + `flutter test` + `flutter build apk`, puis test sur appareil
+(AGENTS.md mobile). Les modifs Dart ne suppriment aucun défaut SQL côté cloud.
+
+## Gestion commune de la base (cloud vs repo)
+
+- Les fichiers `supabase/*.sql` du repo sont la **source de vérité**. Toute
+  modif du schéma cloud faite à la main crée de la dérive : après chaque
+  évolution d'un fichier SQL, **rejouer le fichier dans le SQL editor cloud**
+  (les scripts d'init Docker ne tournent qu'au premier démarrage du volume),
+  puis vérifier avec `./scripts/diff-schema.sh` (lecture seule).
+- `supabase/tenants.sql` est idempotent et safe à rejouer ; ne PAS rejouer les
+  lignes `cron.schedule` de `vidange.sql` sur le cloud (pg_cron absent).
+- Realtime : `schema.sql` ajoute `chat_messages` à la publication
+  `supabase_realtime` (déjà en place sur le cloud — vérifié).

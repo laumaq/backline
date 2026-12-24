@@ -62,6 +62,11 @@ class AppDrawer extends StatelessWidget {
             const Divider(height: 24),
             _DrawerSectionLabel(l.drawerAccount),
             _DrawerTile(
+              icon: Icons.groups_outlined,
+              label: l.drawerMyGroups,
+              onTap: () => _go(context, '/groups'),
+            ),
+            _DrawerTile(
               icon: Icons.account_balance_wallet_outlined,
               label: l.drawerFinances,
               onTap: () => _go(context, '/finances'),

@@ -50,6 +50,15 @@ class AppLocalizations {
   String get drawerFinances => tr('drawer.finances');
   String get financesTitle => tr('finances.title');
   String get drawerLogout => tr('drawer.logout');
+  String get drawerMyGroups => tr('drawer.myGroups');
+  String get groupsTitle => tr('groups.title');
+  String get groupsMyGroups => tr('groups.myGroups');
+  String get groupsNew => tr('groups.new');
+  String get groupsCreate => tr('groups.create');
+  String get groupsCreateFirst => tr('groups.createFirst');
+  String get groupsCreateHint => tr('groups.createHint');
+  String get groupsNamePh => tr('groups.namePh');
+  String get groupsNotLinked => tr('groups.notLinked');
   String get drawerFooter => tr('drawer.footer');
 
   // -- settings
@@ -153,6 +162,7 @@ const _fr = {
   'drawer.upload': 'Ajouter un fichier audio', 'drawer.edit': 'Remplacer une section…',
   'drawer.account': 'Compte', 'drawer.notifications': 'Notifications',
   'drawer.settings': 'Paramètres', 'drawer.finances': 'Finances', 'finances.title': 'Finances du groupe', 'drawer.logout': 'Se déconnecter',
+  'drawer.myGroups': 'Mes groupes', 'groups.title': 'Mes groupes', 'groups.myGroups': 'Tes groupes', 'groups.new': 'Nouveau groupe', 'groups.create': 'Créer le groupe', 'groups.createFirst': 'Crée ton premier groupe', 'groups.createHint': 'Donne un nom à ton groupe pour commencer.', 'groups.namePh': 'Nom du groupe', 'groups.notLinked': 'Compte connecté mais aucun membre lié (members.user_id) — la création du groupe créera aussi ton profil membre.',
   'drawer.footer': 'Backline — gestion de groupe',
   'settings.title': 'Paramètres', 'settings.playback': 'LECTURE',
   'settings.localDl': 'Télécharger les morceaux en local',
@@ -192,6 +202,7 @@ const _en = {
   'drawer.upload': 'Add an audio file', 'drawer.edit': 'Replace a section…',
   'drawer.account': 'Account', 'drawer.notifications': 'Notifications',
   'drawer.settings': 'Settings', 'drawer.logout': 'Log out',
+  'drawer.myGroups': 'My groups', 'groups.title': 'My groups', 'groups.myGroups': 'Your groups', 'groups.new': 'New group', 'groups.create': 'Create group', 'groups.createFirst': 'Create your first group', 'groups.createHint': 'Give your group a name to get started.', 'groups.namePh': 'Group name', 'groups.notLinked': 'Account signed in but no member linked (members.user_id) — creating the group will also create your member profile.',
   'drawer.footer': 'Backline — band management',
   'settings.title': 'Settings', 'settings.playback': 'PLAYBACK',
   'settings.localDl': 'Download tracks locally',
@@ -231,6 +242,7 @@ const _de = {
   'drawer.upload': 'Audiodatei hinzufügen', 'drawer.edit': 'Abschnitt ersetzen…',
   'drawer.account': 'Konto', 'drawer.notifications': 'Benachrichtigungen',
   'drawer.settings': 'Einstellungen', 'drawer.logout': 'Abmelden',
+  'drawer.myGroups': 'Meine Gruppen', 'groups.title': 'Meine Gruppen', 'groups.myGroups': 'Deine Gruppen', 'groups.new': 'Neue Gruppe', 'groups.create': 'Gruppe erstellen', 'groups.createFirst': 'Erstelle deine erste Gruppe', 'groups.createHint': 'Gib deiner Gruppe einen Namen, um zu starten.', 'groups.namePh': 'Gruppenname', 'groups.notLinked': 'Konto angemeldet, aber kein Mitglied verknüpft (members.user_id) — das Erstellen der Gruppe legt auch dein Mitgliederprofil an.',
   'drawer.footer': 'Backline — Band-Management',
   'settings.title': 'Einstellungen', 'settings.playback': 'WIEDERGABE',
   'settings.localDl': 'Songs lokal herunterladen',
@@ -270,6 +282,7 @@ const _es = {
   'drawer.upload': 'Añadir un archivo de audio', 'drawer.edit': 'Reemplazar una sección…',
   'drawer.account': 'Cuenta', 'drawer.notifications': 'Notificaciones',
   'drawer.settings': 'Ajustes', 'drawer.logout': 'Cerrar sesión',
+  'drawer.myGroups': 'Mis grupos', 'groups.title': 'Mis grupos', 'groups.myGroups': 'Tus grupos', 'groups.new': 'Nuevo grupo', 'groups.create': 'Crear grupo', 'groups.createFirst': 'Crea tu primer grupo', 'groups.createHint': 'Dale un nombre a tu grupo para empezar.', 'groups.namePh': 'Nombre del grupo', 'groups.notLinked': 'Cuenta conectada pero sin miembro vinculado (members.user_id) — crear el grupo también creará tu perfil de miembro.',
   'drawer.footer': 'Backline — gestión de banda',
   'settings.title': 'Ajustes', 'settings.playback': 'REPRODUCCIÓN',
   'settings.localDl': 'Descargar los temas en local',
@@ -309,6 +322,7 @@ const _nl = {
   'drawer.upload': 'Audiobestand toevoegen', 'drawer.edit': 'Sectie vervangen…',
   'drawer.account': 'Account', 'drawer.notifications': 'Meldingen',
   'drawer.settings': 'Instellingen', 'drawer.logout': 'Afmelden',
+  'drawer.myGroups': 'Mijn groepen', 'groups.title': 'Mijn groepen', 'groups.myGroups': 'Jouw groepen', 'groups.new': 'Nieuwe groep', 'groups.create': 'Groep aanmaken', 'groups.createFirst': 'Maak je eerste groep aan', 'groups.createHint': 'Geef je groep een naam om te beginnen.', 'groups.namePh': 'Groepsnaam', 'groups.notLinked': 'Account ingelogd maar geen lid gekoppeld (members.user_id) — de groep aanmaken maakt ook je ledenprofiel aan.',
   'drawer.footer': 'Backline — bandbeheer',
   'settings.title': 'Instellingen', 'settings.playback': 'AFSPELEN',
   'settings.localDl': 'Nummers lokaal downloaden',
@@ -348,6 +362,7 @@ const _it = {
   'drawer.upload': 'Aggiungi un file audio', 'drawer.edit': 'Sostituisci una sezione…',
   'drawer.account': 'Account', 'drawer.notifications': 'Notifiche',
   'drawer.settings': 'Impostazioni', 'drawer.logout': 'Disconnetti',
+  'drawer.myGroups': 'I miei gruppi', 'groups.title': 'I miei gruppi', 'groups.myGroups': 'I tuoi gruppi', 'groups.new': 'Nuovo gruppo', 'groups.create': 'Crea gruppo', 'groups.createFirst': 'Crea il tuo primo gruppo', 'groups.createHint': 'Dai un nome al tuo gruppo per iniziare.', 'groups.namePh': 'Nome del gruppo', 'groups.notLinked': 'Account connesso ma nessun membro collegato (members.user_id) — la creazione del gruppo creerà anche il tuo profilo membro.',
   'drawer.footer': 'Backline — gestione della band',
   'settings.title': 'Impostazioni', 'settings.playback': 'RIPRODUZIONE',
   'settings.localDl': 'Scarica i brani in locale',
@@ -387,6 +402,7 @@ const _pl = {
   'drawer.upload': 'Dodaj plik audio', 'drawer.edit': 'Zastąp sekcję…',
   'drawer.account': 'Konto', 'drawer.notifications': 'Powiadomienia',
   'drawer.settings': 'Ustawienia', 'drawer.logout': 'Wyloguj się',
+  'drawer.myGroups': 'Moje grupy', 'groups.title': 'Moje grupy', 'groups.myGroups': 'Twoje grupy', 'groups.new': 'Nowa grupa', 'groups.create': 'Utwórz grupę', 'groups.createFirst': 'Utwórz swoją pierwszą grupę', 'groups.createHint': 'Nadaj nazwę swojej grupie, aby zacząć.', 'groups.namePh': 'Nazwa grupy', 'groups.notLinked': 'Konto zalogowane, ale żaden członek niepowiązany (members.user_id) — utworzenie grupy utworzy też twój profil członka.',
   'drawer.footer': 'Backline — zarządzanie zespołem',
   'settings.title': 'Ustawienia', 'settings.playback': 'ODTWARZANIE',
   'settings.localDl': 'Pobieraj utwory lokalnie',

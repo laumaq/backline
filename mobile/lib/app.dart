@@ -9,6 +9,7 @@ import 'l10n/app_localizations.dart';
 import 'core/widgets/mini_player.dart';
 import 'features/auth/auth_gate.dart';
 import 'features/auth/auth_providers.dart';
+import 'features/auth/groups_screen.dart';
 import 'features/chat/chat_screen.dart';
 import 'features/edit/edit_screen.dart';
 import 'features/mix/mix_screen.dart';
@@ -183,6 +184,11 @@ class App extends StatelessWidget {
             state.pageKey,
             MixScreen(projectId: state.pathParameters['projectId']!),
           ),
+        ),
+        GoRoute(
+          path: '/groups',
+          pageBuilder: (context, state) =>
+              _page(state.pageKey, const GroupsScreen()),
         ),
       ],
     );
