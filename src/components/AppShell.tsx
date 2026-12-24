@@ -146,7 +146,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
           <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex items-center gap-4">
             <Link
               href="/"
-              className="flex items-center gap-2 font-semibold text-zinc-900 dark:text-white"
+              className="flex items-center gap-2 font-semibold text-[#f4efe7]"
             >
               <Logo size={26} />
               Backline
@@ -230,7 +230,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
           >
             {burger}
           </button>
-          <GLink href="/" className="flex shrink-0 items-center gap-2 font-semibold text-zinc-900 dark:text-white">
+          <GLink href="/" className="flex shrink-0 items-center gap-2 font-semibold text-[#f4efe7]">
             <Logo size={24} />
             Backline
           </GLink>
@@ -252,7 +252,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
           />
           <aside className="absolute inset-y-0 left-0 w-72 max-w-[85vw] bg-[#161310] border-r border-zinc-200 dark:border-zinc-800 flex flex-col p-3 overflow-y-auto">
             <div className="flex items-center gap-2 px-2 py-2 mb-2">
-              <GLink href="/" className="flex items-center gap-2 font-semibold text-zinc-900 dark:text-white">
+              <GLink href="/" className="flex items-center gap-2 font-semibold text-[#f4efe7]">
                 <Logo size={24} />
                 Backline
               </GLink>
@@ -277,7 +277,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
 
       {/* Sidebar desktop */}
       <aside className="hidden lg:flex lg:w-60 xl:w-64 shrink-0 lg:fixed lg:inset-y-0 border-r border-zinc-200 dark:border-zinc-800 bg-[#161310]/85 flex-col p-3 overflow-y-auto">
-        <GLink href="/" className="flex items-center gap-2 font-semibold text-zinc-900 dark:text-white px-3 py-3 mb-2">
+        <GLink href="/" className="flex items-center gap-2 font-semibold text-[#f4efe7] px-3 py-3 mb-2">
           <Logo size={28} />
           Backline
         </GLink>
