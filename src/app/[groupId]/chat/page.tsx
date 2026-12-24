@@ -5,7 +5,7 @@
 import { from, groupPayload } from "@/lib/group";
 import { useEffect, useRef, useState } from "react";
 import GLink from "@/components/GLink";
-import { loadIdentity, supabase } from "@/lib/supabase";
+import { loadIdentity, saveIdentity, supabase } from "@/lib/supabase";
 import { useI18n } from "@/lib/i18n";
 import { useGroup } from "@/lib/groupContext";
 import { notify } from "@/lib/notify";
@@ -22,12 +22,13 @@ type ChatMessage = {
 
 export default function ChatPage() {
   const { t } = useI18n();
-  const { gpath: gp } = useGroup();
+  const { groupId } = useGroup();
   const [tracks, setTracks] = useState<Track[]>([]);
   const [channel, setChannel] = useState<string>("general");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -65,17 +66,51 @@ export default function ChatPage() {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages.length]);
 
+  // Résout le membre auteur : localStorage historique d'abord, sinon session
+  // Auth (RLS self-read sur members) — le portail auth-gated ne remplit plus
+  // localStorage tout seul. Persiste le résultat pour les pages historiques.
+  const resolveMe = async (): Promise<string | null> => {
+    const legacy = loadIdentity();
+    if (legacy) return legacy;
+    const { data } = await supabase.auth.getSession();
+    const userId = data.session?.user?.id;
+    if (!userId) return null;
+    const { data: rows } = await supabase
+      .from("members")
+      .select("id, group_id")
+      .eq("user_id", userId);
+    const row = (rows ?? []).find((r) => r.group_id === groupId) ?? rows?.[0];
+    if (!row?.id) return null;
+    saveIdentity(row.id);
+    return row.id as string;
+  };
+
   const send = async () => {
     const body = input.trim();
-    const me = loadIdentity();
-    if (!body || !me) return;
+    if (!body) return;
     setSending(true);
-    await from("chat_messages").insert(groupPayload("chat_messages", {
-      channel,
-      author_id: me,
-      body,
-      track_id: channel.startsWith("track:") ? channel.slice(6) : null,
-    }));
+    setError(null);
+    const me = await resolveMe();
+    if (!me) {
+      setError(
+        "Membre introuvable pour ce groupe — reconnecte-toi ou vérifie ton rattachement au groupe."
+      );
+      setSending(false);
+      return;
+    }
+    const { error: ierr } = await from("chat_messages").insert(
+      groupPayload("chat_messages", {
+        channel,
+        author_id: me,
+        body,
+        track_id: channel.startsWith("track:") ? channel.slice(6) : null,
+      })
+    );
+    if (ierr) {
+      setError(ierr.message);
+      setSending(false);
+      return;
+    }
     notify(
       "chat",
       channel.startsWith("track:") ? t("notif.types.comment") : t("chat.general"),
@@ -145,6 +180,7 @@ export default function ChatPage() {
           {t("chat.send")}
         </button>
       </div>
+      {error && <p className="text-sm text-red-500">{error}</p>}
     </main>
   );
 }
