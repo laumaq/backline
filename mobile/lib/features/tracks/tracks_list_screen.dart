@@ -6,6 +6,7 @@ import 'package:shimmer/shimmer.dart';
 
 import '../../core/widgets/app_drawer.dart';
 import '../../core/format.dart';
+import '../../core/group_scope.dart';
 import '../../core/player_service.dart';
 import '../../core/supabase.dart';
 import '../../core/theme/app_colors.dart';
@@ -499,7 +500,9 @@ Future<void> _renameDialog(
     if (applyToAll) {
       await supabase
           .from('tracks')
-          .update({'title': newTitle}).eq('title', track.title);
+          .update({'title': newTitle})
+          .eq('title', track.title)
+          .eq('group_id', await currentGroupId());
     } else {
       await supabase
           .from('tracks')

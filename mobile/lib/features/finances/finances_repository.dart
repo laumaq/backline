@@ -104,6 +104,7 @@ class FinancesRepository {
     final rows = await supabase
         .from('finances')
         .select(_select)
+        .eq('group_id', await currentGroupId())
         .order('happened_at', ascending: false);
     return (rows as List)
         .map((r) => Finance.fromJson(r as Map<String, dynamic>))
@@ -111,7 +112,11 @@ class FinancesRepository {
   }
 
   Future<List<({String id, String name})>> members() async {
-    final rows = await supabase.from('members').select('id, name').order('name');
+    final rows = await supabase
+        .from('members')
+        .select('id, name')
+        .eq('group_id', await currentGroupId())
+        .order('name');
     return (rows as List)
         .map((r) => (id: r['id'] as String, name: r['name'] as String))
         .toList();

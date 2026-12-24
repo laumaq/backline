@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../core/group_scope.dart';
 import '../../core/supabase.dart';
 
 class Member {
@@ -19,7 +20,12 @@ final authStateProvider = StreamProvider<AuthState>(
 /// Membre lié au compte Auth courant (via members.user_id), ou null.
 /// Tous les membres (pour assigner une tâche, etc.).
 final membersListProvider = FutureProvider<List<Member>>((ref) async {
-  final rows = await supabase.from('members').select('id, name').order('name');
+  if (supabase.auth.currentUser == null) return [];
+  final rows = await supabase
+      .from('members')
+      .select('id, name')
+      .eq('group_id', await currentGroupId())
+      .order('name');
   return (rows as List)
       .map((r) => Member.fromJson(r as Map<String, dynamic>))
       .toList();

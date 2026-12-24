@@ -66,6 +66,7 @@ class SetlistsRepository {
     final rows = await supabase
         .from('setlists')
         .select('id, name, created_at')
+        .eq('group_id', await currentGroupId())
         .order('created_at', ascending: false);
     return (rows as List)
         .map((r) => Setlist.fromJson(r as Map<String, dynamic>))

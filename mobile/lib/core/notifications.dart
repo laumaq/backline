@@ -147,7 +147,10 @@ Future<void> notify(
   List<String>? only,
   String? actorId,
 }) async {
-  final members = await supabase.from('members').select('id');
+  final members = await supabase
+      .from('members')
+      .select('id')
+      .eq('group_id', await currentGroupId());
   final ids = (members as List).map((m) => m['id'] as String).toList();
   final wanted = only ?? ids;
   if (wanted.isEmpty) return;
