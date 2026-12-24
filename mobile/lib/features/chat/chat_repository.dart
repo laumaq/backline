@@ -41,6 +41,10 @@ class ChatMessage {
 
 class ChatRepository {
   Future<List<ChatMessage>> fetch(String channel) async {
+    // Filtre par groupe : sans cela l'app affiche les messages de TOUS les
+    // groupes d'un même canal (fuite d'isolation entre tenants) et son
+    // comportement diverge du web, qui scope par groupe courant.
+    final gid = await currentGroupId();
     final rows = await supabase
         .from('chat_messages')
         .select(
@@ -48,6 +52,7 @@ class ChatRepository {
           'author:members!chat_messages_author_id_fkey(name)',
         )
         .eq('channel', channel)
+        .eq('group_id', gid)
         .order('created_at', ascending: true)
         .limit(500);
     return (rows as List)
