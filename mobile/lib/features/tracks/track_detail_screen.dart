@@ -15,6 +15,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../../core/audio_edit.dart';
 import '../../core/format.dart';
+import '../../core/group_scope.dart';
 import '../../core/peaks.dart';
 import '../../core/local_cache.dart';
 import '../../core/player_service.dart';
@@ -555,9 +556,10 @@ class _TrackDetailScreenState extends ConsumerState<TrackDetailScreen> {
                               ),
                               const SizedBox(width: 8),
                               FutureBuilder<List<Map<String, dynamic>>>(
-                                future: supabase
+                                future: () async => supabase
                                     .from('comment_types')
-                                    .select('id, name'),
+                                    .select('id, name')
+                                    .eq('group_id', await currentGroupId())(),
                                 builder: (context, snap) {
                                   final types = snap.data ?? [];
                                   return DropdownButton<String>(

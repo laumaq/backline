@@ -66,6 +66,7 @@ class TasksRepository {
     final rows = await supabase
         .from('tasks')
         .select(_select)
+        .eq('group_id', await currentGroupId())
         .order('status', ascending: true)
         .order('due_date', ascending: true, nullsFirst: false)
         .order('created_at', ascending: false);

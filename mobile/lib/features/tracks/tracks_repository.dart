@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import '../../core/group_scope.dart';
 import '../../core/supabase.dart';
 import 'track_model.dart';
 
@@ -12,6 +13,7 @@ class TracksRepository {
           'duration, tempo_bpm, offset_sec, beats_per_bar, structure, '
           'key_signature, capo, tags',
         )
+        .eq('group_id', await currentGroupId())
         .order('recording_date', ascending: false);
     return (rows as List)
         .map((r) => Track.fromJson(r as Map<String, dynamic>))

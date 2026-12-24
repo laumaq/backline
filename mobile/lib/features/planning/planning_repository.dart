@@ -141,6 +141,7 @@ class PlanningRepository {
     final rows = await supabase
         .from('rehearsals')
         .select('id, title, starts_at, place, notes, kind, series_id, recurrence, recurrence_until, recurrence_count, attendees:rehearsal_attendees(member_id, status, member:members!rehearsal_attendees_member_id_fkey(name)), polls:availability_polls(*, votes:poll_votes(member_id, choice, member:members!poll_votes_member_id_fkey(name)))')
+        .eq('group_id', await currentGroupId())
         .order('starts_at', ascending: true);
     return (rows as List)
         .map((r) => Rehearsal.fromJson(r as Map<String, dynamic>))
@@ -154,6 +155,7 @@ class PlanningRepository {
           'id, name, starts_at, place, setlist_id, notes, kind, attendees:event_attendees(member_id, status, member:members!event_attendees_member_id_fkey(name)), polls:availability_polls(*, votes:poll_votes(member_id, choice, member:members!poll_votes_member_id_fkey(name))), '
           'setlist:setlists!events_setlist_id_fkey(name)',
         )
+        .eq('group_id', await currentGroupId())
         .order('starts_at', ascending: true);
     return (rows as List)
         .map((r) => PlanningEvent.fromJson(r as Map<String, dynamic>))

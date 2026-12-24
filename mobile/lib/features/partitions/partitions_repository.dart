@@ -48,6 +48,7 @@ class PartitionsRepository {
     final rows = await supabase
         .from('partitions')
         .select('*, track:tracks!partitions_track_id_fkey(title)')
+        .eq('group_id', await currentGroupId())
         .order('created_at', ascending: false);
     return (rows as List)
         .map((r) => Partition.fromJson(r as Map<String, dynamic>))
