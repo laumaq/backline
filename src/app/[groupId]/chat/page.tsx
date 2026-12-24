@@ -3,7 +3,7 @@
 "use client";
 
 import { from, groupPayload } from "@/lib/group";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import GLink from "@/components/GLink";
 import { loadIdentity, saveIdentity, supabase } from "@/lib/supabase";
 import { useI18n } from "@/lib/i18n";
@@ -16,6 +16,7 @@ type ChatMessage = {
   channel: string;
   body: string | null;
   track_id: string | null;
+  author_id: string | null;
   created_at: string;
   author?: { name: string } | null;
 };
@@ -29,6 +30,7 @@ export default function ChatPage() {
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [me, setMe] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -38,29 +40,35 @@ export default function ChatPage() {
       .then(({ data }) => setTracks((data ?? []) as Track[]));
   }, []);
 
-  useEffect(() => {
-    const load = () =>
+  const loadMessages = useCallback(
+    () =>
       from("chat_messages")
         .select(
-          "id, channel, body, track_id, created_at, author:members!chat_messages_author_id_fkey(name)"
+          "id, channel, body, track_id, author_id, created_at, author:members!chat_messages_author_id_fkey(name)"
         )
         .eq("channel", channel)
         .order("created_at", { ascending: true })
         .limit(500)
-        .then(({ data }) => setMessages((data ?? []) as unknown as ChatMessage[]));
-    load();
+        .then(({ data }) => setMessages((data ?? []) as unknown as ChatMessage[])),
+    [channel]
+  );
+
+  useEffect(() => {
+    loadMessages();
+    // Realtime : nécessite chat_messages dans la publication supabase_realtime
+    // (bloc idempotent dans supabase/schema.sql) — sans quoi rien n'arrive.
     const ch = supabase
       .channel(`chat-${channel}`)
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "chat_messages", filter: `channel=eq.${channel}` },
-        () => load()
+        () => loadMessages()
       )
       .subscribe();
     return () => {
       supabase.removeChannel(ch);
     };
-  }, [channel]);
+  }, [channel, loadMessages]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -69,7 +77,7 @@ export default function ChatPage() {
   // Résout le membre auteur : localStorage historique d'abord, sinon session
   // Auth (RLS self-read sur members) — le portail auth-gated ne remplit plus
   // localStorage tout seul. Persiste le résultat pour les pages historiques.
-  const resolveMe = async (): Promise<string | null> => {
+  const resolveMe = useCallback(async (): Promise<string | null> => {
     const legacy = loadIdentity();
     if (legacy) return legacy;
     const { data } = await supabase.auth.getSession();
@@ -83,7 +91,18 @@ export default function ChatPage() {
     if (!row?.id) return null;
     saveIdentity(row.id);
     return row.id as string;
-  };
+  }, [groupId]);
+
+  // Identité pour le rendu des bulles (moi vs les autres) dès le montage.
+  useEffect(() => {
+    let cancelled = false;
+    resolveMe().then((id) => {
+      if (!cancelled) setMe(id);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [resolveMe]);
 
   const send = async () => {
     const body = input.trim();
@@ -117,8 +136,12 @@ export default function ChatPage() {
       body.slice(0, 140),
       channel.startsWith("track:") ? `/tracks/${channel.slice(6)}` : "/chat"
     ).catch(() => {});
+    setMe(me);
     setInput("");
     setSending(false);
+    // Rafraîchit aussitôt : l'expéditeur voit son message même si le
+    // realtime n'est pas (encore) en place côté base.
+    loadMessages();
   };
 
   return (
@@ -143,24 +166,41 @@ export default function ChatPage() {
         {messages.length === 0 && (
           <p className="text-zinc-500">{t("chat.empty")}</p>
         )}
-        {messages.map((m) => (
-          <div key={m.id} className="text-sm break-words">
-            <span className="font-semibold">{m.author?.name ?? "?"}</span>
-            <span className="ml-2 text-xs text-zinc-400">
-              {new Date(m.created_at).toLocaleString("fr-BE")}
-            </span>
-            {m.track_id ? (
-              <GLink
-                href={`/tracks/${m.track_id}`}
-                className="ml-2 text-blue-600 hover:underline"
+        {messages.map((m) => {
+          const mine = me != null && m.author_id === me;
+          return (
+            <div key={m.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
+              <div
+                className={
+                  mine
+                    ? "max-w-[80%] rounded-2xl rounded-br-sm px-3 py-2 text-sm text-[#0d0b09] bg-[linear-gradient(135deg,#ffb224,#ff8a3d)]"
+                    : "max-w-[80%] rounded-2xl rounded-bl-sm border border-[#ffb224] bg-black px-3 py-2 text-sm text-[#f4efe7]"
+                }
               >
-                {m.body}
-              </GLink>
-            ) : (
-              <span className="ml-2">{m.body}</span>
-            )}
-          </div>
-        ))}
+                {!mine && (
+                  <p className="mb-0.5 text-xs font-semibold text-[#ffb224]">
+                    {m.author?.name ?? "?"}
+                  </p>
+                )}
+                {m.track_id ? (
+                  <GLink
+                    href={`/tracks/${m.track_id}`}
+                    className={`break-words underline ${mine ? "text-[#0d0b09]" : "text-[#ffb224]"}`}
+                  >
+                    {m.body}
+                  </GLink>
+                ) : (
+                  <p className="break-words whitespace-pre-wrap">{m.body}</p>
+                )}
+                <p
+                  className={`mt-1 text-[10px] ${mine ? "text-[#0d0b09]/70" : "text-[#f4efe7]/50"}`}
+                >
+                  {new Date(m.created_at).toLocaleString("fr-BE")}
+                </p>
+              </div>
+            </div>
+          );
+        })}
         <div ref={bottomRef} />
       </div>
 

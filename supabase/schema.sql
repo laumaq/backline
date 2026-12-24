@@ -211,6 +211,20 @@ create policy "chat_messages anon all" on chat_messages for all to anon using (t
 drop policy if exists "chat_messages auth all" on chat_messages;
 create policy "chat_messages auth all" on chat_messages for all to authenticated using (true) with check (true);
 
+-- Realtime : diffuser les messages du chat via postgres_changes. Idempotent.
+-- Sur une base existante, rejouer ce bloc à la main (les scripts d'init ne
+-- tournent qu'à la première initialisation du volume de données).
+do $$
+begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
+     and not exists (
+       select 1 from pg_publication_tables
+       where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'chat_messages'
+     ) then
+    alter publication supabase_realtime add table public.chat_messages;
+  end if;
+end $$;
+
 -- Dernier message lu par membre et par canal (badge « non lus »)
 create table if not exists chat_reads (
   member_id uuid not null references members(id) on delete cascade,

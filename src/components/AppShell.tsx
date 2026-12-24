@@ -230,7 +230,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
           >
             {burger}
           </button>
-          <GLink href="/" className="flex items-center gap-2 font-semibold text-zinc-900 dark:text-white">
+          <GLink href="/" className="flex shrink-0 items-center gap-2 font-semibold text-zinc-900 dark:text-white">
             <Logo size={24} />
             Backline
           </GLink>
