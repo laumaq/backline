@@ -96,21 +96,42 @@ export const useI18n = () => useContext(I18nCtx);
 /** Sélecteur de langue (boutons FR/EN/DE/…). */
 export function LocaleSwitcher() {
   const { locale, setLocale } = useI18n();
+  const [open, setOpen] = useState(false);
+  const others = LOCALES.filter((l) => l !== locale);
   return (
-    <span className="flex gap-1 text-xs">
-      {LOCALES.map((l) => (
-        <button
-          key={l}
-          onClick={() => setLocale(l)}
-          className={`rounded border px-1.5 py-0.5 ${
-            locale === l
-              ? "border-blue-600 text-blue-600 dark:border-blue-400 dark:text-blue-400"
-              : "border-zinc-300 text-zinc-500 dark:border-zinc-700"
-          }`}
-        >
-          {LOCALE_LABELS[l]}
-        </button>
-      ))}
+    <span className="relative inline-block text-xs">
+      <button
+        type="button"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        className="relative z-30 rounded border px-1.5 py-0.5 border-blue-600 text-blue-600 dark:border-blue-400 dark:text-blue-400"
+      >
+        {LOCALE_LABELS[locale]} ▾
+      </button>
+      {open && (
+        <>
+          <span
+            className="fixed inset-0 z-20 cursor-default"
+            onClick={() => setOpen(false)}
+          />
+          <span className="absolute right-0 top-full z-30 mt-1 flex flex-col gap-1 rounded border border-zinc-300 bg-[#161310] p-1 shadow-lg dark:border-zinc-700">
+            {others.map((l) => (
+              <button
+                key={l}
+                type="button"
+                onClick={() => {
+                  setLocale(l);
+                  setOpen(false);
+                }}
+                className="rounded border px-1.5 py-0.5 text-left border-zinc-300 text-zinc-500 hover:text-zinc-900 dark:border-zinc-700 dark:hover:text-zinc-200"
+              >
+                {LOCALE_LABELS[l]}
+              </button>
+            ))}
+          </span>
+        </>
+      )}
     </span>
   );
 }
