@@ -124,7 +124,7 @@ export function LocaleSwitcher() {
                   setLocale(l);
                   setOpen(false);
                 }}
-                className="rounded border px-1.5 py-0.5 text-left border-zinc-300 text-zinc-500 hover:text-zinc-900 dark:border-zinc-700 dark:hover:text-zinc-200"
+                className="rounded border px-1.5 py-0.5 text-left border-zinc-300 text-zinc-500 hover:text-[#f4efe7] dark:border-zinc-700"
               >
                 {LOCALE_LABELS[l]}
               </button>

@@ -673,7 +673,7 @@ export default function PlanningPage() {
                   onClick={() =>
                     downloadIcs(i.id, i.title, i.starts_at, i.place, i.notes)
                   }
-                  className="text-xs text-zinc-500 hover:text-zinc-900 dark:hover:text-white"
+                  className="text-xs text-zinc-500 hover:text-[#f4efe7]"
                   title={t("common.exportIcs")}
                 >
                   .ics
@@ -695,7 +695,7 @@ export default function PlanningPage() {
         <div>
           <button
             onClick={() => setShowPast(!showPast)}
-            className="text-sm text-zinc-500 hover:text-zinc-900 dark:hover:text-white"
+            className="text-sm text-zinc-500 hover:text-[#f4efe7]"
           >
             {showPast
               ? t("planning.hidePast", { count: past.length })

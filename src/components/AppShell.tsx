@@ -94,7 +94,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
   ];
 
   const linkBase =
-    "flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-white";
+    "flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-[#f4efe7]";
   const linkActive =
     "flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-semibold bg-blue-600/15 text-[#FFB224] dark:text-[#FFB224]";
 
@@ -153,12 +153,12 @@ export default function AppShell({ children }: { children: ReactNode }) {
             </Link>
             <span className="ml-auto hidden md:flex items-center gap-4">
               {publicLinks.map((l) => (
-                <Link key={l.href} href={l.href} className="text-sm text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white">
+                <Link key={l.href} href={l.href} className="text-sm text-zinc-600 dark:text-zinc-300 hover:text-[#f4efe7]">
                   {l.label}
                 </Link>
               ))}
               {!loggedIn && (
-                <Link href="/login" className="text-sm text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white">
+                <Link href="/login" className="text-sm text-zinc-600 dark:text-zinc-300 hover:text-[#f4efe7]">
                   {t("nav.login")}
                 </Link>
               )}
