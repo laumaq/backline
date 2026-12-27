@@ -1,21 +1,38 @@
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../../core/score_notation.dart';
 import '../../core/score_synth.dart';
 import '../../l10n/app_localizations.dart';
 import '../../core/theme/app_colors.dart';
 import 'scores_repository.dart';
 
-const int pitchMin = 36; // do2
-const int pitchMax = 84; // do6
-const int beats = 64; // 16 mesures 4/4
-const double cellW = 26;
-const double cellH = 16;
+const double lineGap = 10;
+const double staffH = lineGap * 4;
+const double marginL = 46;
+const double marginR = 12;
+const double measureMinW = 90;
 
-/// Écran éditeur/lecteur de partition écrite (piano-roll).
+const List<double> durations = [4, 2, 1, 0.5, 0.25];
+const List<String> durationGlyphs = ['𝅝', '𝅗𝅥', '𝅘𝅥', '𝅘𝅥𝅮', '𝅘𝅥𝅯'];
+const List<List<int>> timeSigs = [
+  [4, 4], [3, 4], [2, 4], [6, 8], [3, 8],
+];
+
+// positions (steps) des altérations d'armure
+const List<int> sharpPosTreble = [8, 5, 9, 6, 3, 7, 4];
+const List<int> flatPosTreble = [4, 7, 3, 6, 2, 5, 1];
+const List<int> sharpPosBass = [-6, -9, -5, -8, -11, -7, -10];
+const List<int> flatPosBass = [-10, -7, -11, -8, -12, -9, -6];
+
+double stepY(int step) => staffH - step * (lineGap / 2);
+
+/// Écran éditeur/lecteur de partition écrite : notation classique (portées,
+/// clé, armure, chiffrage, altérations), saisie directement sur la portée.
 class ScoreScreen extends StatefulWidget {
   final String? scoreId;
   final String? trackId;
@@ -30,8 +47,10 @@ class _ScoreScreenState extends State<ScoreScreen> {
   String? _id;
   String _title = '';
   ScoreData _score = ScoreData();
+  Cursor _cursor = const Cursor(lane: 0, measure: 0, beat: 0);
   int _lane = 0;
   double _dur = 1;
+  String? _acc;
   bool _busy = false;
   String? _error;
   final _player = AudioPlayer();
@@ -69,36 +88,14 @@ class _ScoreScreenState extends State<ScoreScreen> {
 
   String _instrLabel(AppLocalizations l, String i) {
     switch (i) {
-      case 'piano':
-        return l.scoreInstrPiano;
-      case 'guitar_clean':
-        return l.scoreInstrGuitarClean;
-      case 'guitar_drive':
-        return l.scoreInstrGuitarDrive;
-      case 'guitar_disto':
-        return l.scoreInstrGuitarDisto;
-      case 'bass':
-        return l.scoreInstrBass;
-      case 'drums':
-        return l.scoreInstrDrums;
-      default:
-        return i;
+      case 'piano': return l.scoreInstrPiano;
+      case 'guitar_clean': return l.scoreInstrGuitarClean;
+      case 'guitar_drive': return l.scoreInstrGuitarDrive;
+      case 'guitar_disto': return l.scoreInstrGuitarDisto;
+      case 'bass': return l.scoreInstrBass;
+      case 'drums': return l.scoreInstrDrums;
+      default: return i;
     }
-  }
-
-  void _toggleNote(int beat, int pitch, bool add) {
-    setState(() {
-      final lanes = _score.lanes;
-      if (_lane >= lanes.length) return;
-      final cur = lanes[_lane];
-      final i = cur.notes.indexWhere((n) => n.p == pitch && n.s == beat);
-      if (i >= 0) {
-        if (!add) cur.notes.removeAt(i);
-      } else if (add) {
-        cur.notes.add(ScoreNote(p: pitch, s: beat.toDouble(), d: _dur, v: 0.9));
-        cur.notes.sort((a, b) => a.s.compareTo(b.s) == 0 ? a.p.compareTo(b.p) : a.s.compareTo(b.s));
-      }
-    });
   }
 
   Future<void> _play() async {
@@ -154,10 +151,39 @@ class _ScoreScreenState extends State<ScoreScreen> {
     }
   }
 
+  void _onTap(Offset local, double width) {
+    final n = layoutScore(_score);
+    final lanes = n.lanes.length;
+    final lane = (lanes == 0 ? 0 : ((local.dy - 12) / (staffH + 34)).floor()).clamp(0, lanes - 1);
+    final laneTop = 12 + lane * (staffH + 34);
+    final row = math.max(0, ((local.dy - laneTop) / (staffH + 18)).floor());
+    final rowTop = laneTop + row * (staffH + 18);
+    if (local.dy < rowTop || local.dy > rowTop + staffH + 8) return;
+    final step = (((staffH - (local.dy - rowTop)) / (lineGap / 2)).round());
+    final bpm = beatsPerMeasure(n.timeSig);
+    final sysWidth = width - marginL - marginR;
+    final perRow = math.max(1, (sysWidth / measureMinW).floor());
+    final measureW = sysWidth / perRow;
+    final measures = measureCount(_score);
+    final rows = math.max(1, (measures / perRow).ceil());
+    if (row >= rows) return;
+    final m0 = row * perRow;
+    final mi = ((local.dx - marginL) / measureW).floor().clamp(0, perRow - 1);
+    final measure = m0 + mi;
+    final beatRaw = ((local.dx - marginL - mi * measureW - 8) / math.max(20.0, measureW - 16)) * bpm;
+    final beat = math.max(0.0, math.min(bpm, (beatRaw * 4).round() / 4));
+    final r = insertNoteAt(_score, Cursor(lane: lane, measure: measure, beat: beat), step, _dur, _acc);
+    setState(() {
+      _score = r.score;
+      _cursor = r.cursor;
+      _lane = lane;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    final rows = pitchMax - pitchMin + 1;
+    final width = MediaQuery.of(context).size.width - 32;
     return Scaffold(
       appBar: AppBar(title: Text(l.scoreTitle)),
       body: Column(
@@ -166,15 +192,14 @@ class _ScoreScreenState extends State<ScoreScreen> {
           Padding(
             padding: const EdgeInsets.all(8),
             child: Wrap(
-              spacing: 8,
+              spacing: 6,
               runSpacing: 8,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 SizedBox(
-                  width: 180,
+                  width: 150,
                   child: TextField(
-                    controller: TextEditingController(text: _title)..selection =
-                        TextSelection.collapsed(offset: _title.length),
+                    controller: TextEditingController(text: _title),
                     decoration: InputDecoration(
                       labelText: l.scoreTitlePh,
                       isDense: true,
@@ -184,7 +209,7 @@ class _ScoreScreenState extends State<ScoreScreen> {
                   ),
                 ),
                 SizedBox(
-                  width: 110,
+                  width: 100,
                   child: TextField(
                     decoration: InputDecoration(
                       labelText: l.scoreTempo,
@@ -198,13 +223,51 @@ class _ScoreScreenState extends State<ScoreScreen> {
                     }),
                   ),
                 ),
-                DropdownButton<double>(
-                  value: _dur,
-                  items: [0.5, 1.0, 2.0, 4.0]
-                      .map((d) => DropdownMenuItem(
-                          value: d, child: Text('$d ${l.scoreBeats}')))
+                for (var i = 0; i < durations.length; i++)
+                  ChoiceChip(
+                    label: Text(durationGlyphs[i], style: const TextStyle(fontSize: 18)),
+                    selected: _dur == durations[i],
+                    onSelected: (_) => setState(() => _dur = durations[i]),
+                  ),
+                for (final a in ['sharp', 'flat', 'natural'])
+                  ChoiceChip(
+                    label: Text(a == 'sharp' ? '♯' : a == 'flat' ? '♭' : '♮'),
+                    selected: _acc == a,
+                    onSelected: (_) => setState(() => _acc = _acc == a ? null : a),
+                  ),
+                ChoiceChip(
+                  label: Text(l.scoreAccNone),
+                  selected: _acc == null,
+                  onSelected: (_) => setState(() => _acc = null),
+                ),
+                DropdownButton<String>(
+                  value: _score.clef,
+                  items: [
+                    DropdownMenuItem(value: 'treble', child: Text(l.scoreClefTreble)),
+                    DropdownMenuItem(value: 'bass', child: Text(l.scoreClefBass)),
+                  ],
+                  onChanged: (v) => setState(() => _score.clef = v ?? 'treble'),
+                ),
+                DropdownButton<int>(
+                  value: _score.keySig,
+                  items: List.generate(15, (i) => i - 7)
+                      .map((k) => DropdownMenuItem(
+                          value: k,
+                          child: Text(k > 0 ? '$k♯' : k < 0 ? '${-k}♭' : l.scoreKeyNone)))
                       .toList(),
-                  onChanged: (v) => setState(() => _dur = v ?? 1),
+                  onChanged: (v) => setState(() => _score.keySig = v ?? 0),
+                ),
+                DropdownButton<String>(
+                  value: '${_score.timeSig[0]}/${_score.timeSig[1]}',
+                  items: timeSigs
+                      .map((ts) => DropdownMenuItem(
+                          value: '${ts[0]}/${ts[1]}', child: Text('${ts[0]}/${ts[1]}')))
+                      .toList(),
+                  onChanged: (v) {
+                    if (v == null) return;
+                    final parts = v.split('/').map(int.parse).toList();
+                    setState(() => _score.timeSig = parts);
+                  },
                 ),
                 FilledButton.icon(
                   onPressed: _playing ? _stop : _play,
@@ -236,14 +299,16 @@ class _ScoreScreenState extends State<ScoreScreen> {
                   ChoiceChip(
                     label: Text('${i + 1}. ${_instrLabel(l, _score.lanes[i].instrument)}'),
                     selected: i == _lane,
-                    onSelected: (_) => setState(() => _lane = i),
+                    onSelected: (_) => setState(() {
+                      _lane = i;
+                      _cursor = Cursor(lane: i, measure: 0, beat: 0);
+                    }),
                   ),
                 if (_score.lanes.isNotEmpty) ...[
                   DropdownButton<String>(
                     value: _score.lanes[_lane].instrument,
                     items: instruments
-                        .map((i) => DropdownMenuItem(
-                            value: i, child: Text(_instrLabel(l, i))))
+                        .map((i) => DropdownMenuItem(value: i, child: Text(_instrLabel(l, i))))
                         .toList(),
                     onChanged: (v) => setState(() {
                       if (v != null) _score.lanes[_lane].instrument = v;
@@ -262,6 +327,7 @@ class _ScoreScreenState extends State<ScoreScreen> {
                   onPressed: () => setState(() {
                     _score.lanes.add(ScoreLane(instrument: 'piano'));
                     _lane = _score.lanes.length - 1;
+                    _cursor = Cursor(lane: _lane, measure: 0, beat: 0);
                   }),
                   icon: const Icon(Icons.add),
                   label: Text(l.scoreAddLane),
@@ -270,24 +336,16 @@ class _ScoreScreenState extends State<ScoreScreen> {
             ),
           ),
           const Divider(height: 1),
-          // piano-roll
+          // portée interactive
           Expanded(
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: SingleChildScrollView(
-                child: SizedBox(
-                  width: beats * cellW,
-                  height: rows * cellH,
-                  child: Listener(
-                    onPointerDown: (e) => _cell(e.localPosition, true),
-                    onPointerMove: (e) {
-                      if (e.buttons == 0) return;
-                      _cell(e.localPosition, true);
-                    },
-                    child: CustomPaint(
-                      painter: _PianoRollPainter(_score, _lane, pitchMin, pitchMax),
-                      size: Size(beats * cellW, rows * cellH),
-                    ),
+                child: Listener(
+                  onPointerDown: (e) => _onTap(e.localPosition, width),
+                  child: CustomPaint(
+                    painter: _StaffPainter(_score, _cursor, width),
+                    size: Size(width, _staffHeight(width)),
                   ),
                 ),
               ),
@@ -298,78 +356,137 @@ class _ScoreScreenState extends State<ScoreScreen> {
     );
   }
 
-  void _cell(Offset local, bool add) {
-    final beat = (local.dx / cellW).floor().clamp(0, beats - 1);
-    final pitch = pitchMax - (local.dy / cellH).floor().clamp(0, pitchMax - pitchMin);
-    final cur = _lane < _score.lanes.length ? _score.lanes[_lane] : null;
-    final exists = cur?.notes.any((n) => n.p == pitch && n.s == beat) ?? false;
-    _toggleNote(beat, pitch, add && !exists);
+  double _staffHeight(double width) {
+    final sysWidth = width - marginL - marginR;
+    final perRow = math.max(1, (sysWidth / measureMinW).floor());
+    final rows = math.max(1, (measureCount(_score) / perRow).ceil());
+    return math.max(1, layoutScore(_score).lanes.length) * rows * (staffH + 18) + 24;
   }
 }
 
-class _PianoRollPainter extends CustomPainter {
+class _StaffPainter extends CustomPainter {
   final ScoreData score;
-  final int lane;
-  final int pitchMin;
-  final int pitchMax;
-  _PianoRollPainter(this.score, this.lane, this.pitchMin, this.pitchMax);
+  final Cursor cursor;
+  final double width;
+  _StaffPainter(this.score, this.cursor, this.width);
 
   @override
   void paint(Canvas canvas, Size size) {
-    final rows = pitchMax - pitchMin + 1;
-    // fond + grille
-    for (var r = 0; r < rows; r++) {
-      final pitch = pitchMax - r;
-      final isBlack = [1, 3, 6, 8, 10].contains(pitch % 12);
-      final paint = Paint()..color = isBlack ? const Color(0xFF1E1A16) : const Color(0xFF161310);
-      canvas.drawRect(Rect.fromLTWH(0, r * cellH, size.width, cellH), paint);
-    }
-    final grid = Paint()
-      ..color = const Color(0xFF282320)
-      ..strokeWidth = 1;
-    for (var b = 0; b <= beats; b++) {
-      final strong = b % 4 == 0;
-      final p = Paint()
-        ..color = strong ? const Color(0xFF3B342C) : const Color(0xFF282320);
-      canvas.drawLine(Offset(b * cellW, 0), Offset(b * cellW, size.height), p);
-    }
-    for (var r = 0; r <= rows; r++) {
-      canvas.drawLine(Offset(0, r * cellH), Offset(size.width, r * cellH), grid);
-    }
-    // notes
-    for (var li = 0; li < score.lanes.length; li++) {
-      final active = li == lane;
-      final paint = Paint()
-        ..color = (active ? AppColors.primary : const Color(0xFF8A6A10))
-            .withValues(alpha: active ? 0.95 : 0.45);
-      for (final n in score.lanes[li].notes) {
-        canvas.drawRect(
-          Rect.fromLTWH(
-            n.s * cellW + 1,
-            (pitchMax - n.p) * cellH + 1,
-            (n.d * cellW - 2).clamp(2, double.infinity),
-            cellH - 2,
+    final n = layoutScore(score);
+    final measures = measureCount(score);
+    final sysWidth = width - marginL - marginR;
+    final perRow = math.max(1, (sysWidth / measureMinW).floor());
+    final measureW = sysWidth / perRow;
+    final rows = math.max(1, (measures / perRow).ceil());
+    final bpm = beatsPerMeasure(n.timeSig);
+    final treble = n.clef == 'treble';
+    final accPos = treble
+        ? (n.keySig > 0 ? sharpPosTreble : flatPosTreble)
+        : (n.keySig > 0 ? sharpPosBass : flatPosBass);
+    final accGlyph = n.keySig > 0 ? '♯' : '♭';
+    final accCount = n.keySig.abs();
+
+    final linePaint = Paint()..color = const Color(0xFFCFC6B8);
+    final notePaint = Paint()..color = AppColors.primary;
+    void txt(String s, double x, double y, double size, {bool bold = false}) {
+      final tp = TextPainter(
+        text: TextSpan(
+          text: s,
+          style: TextStyle(
+            color: const Color(0xFFCFC6B8),
+            fontSize: size,
+            fontWeight: bold ? FontWeight.bold : FontWeight.normal,
           ),
-          paint,
-        );
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      tp.paint(canvas, Offset(x, y));
+    }
+
+    for (var li = 0; li < n.lanes.length; li++) {
+      final lane = n.lanes[li];
+      for (var row = 0; row < rows; row++) {
+        final rowTop = 12 + li * rows * (staffH + 18) + row * (staffH + 18);
+        final m0 = row * perRow;
+        final count = (measures - m0).clamp(0, perRow);
+        if (count == 0) continue;
+        final x0 = marginL;
+        for (var l = 0; l < 5; l++) {
+          canvas.drawLine(Offset(x0, rowTop + l * lineGap), Offset(x0 + count * measureW, rowTop + l * lineGap), linePaint);
+        }
+        txt(treble ? '𝄞' : '𝄢', x0 - 34, rowTop + staffH + 4, staffH + 6);
+        for (var i = 0; i < accCount; i++) {
+          txt(accGlyph, x0 - 26 + i * 11, rowTop + stepY(accPos[i]) + 1, 16);
+        }
+        if (li == 0 && row == 0) {
+          txt('${n.timeSig[0]}', x0 + 26, rowTop + lineGap * 1.6 - 12, 16, bold: true);
+          txt('${n.timeSig[1]}', x0 + 26, rowTop + lineGap * 3.4 - 12, 16, bold: true);
+        }
+        for (var mi = 0; mi < count; mi++) {
+          final mx = x0 + mi * measureW;
+          canvas.drawLine(Offset(mx, rowTop), Offset(mx, rowTop + staffH), linePaint);
+          if (mi == 0) txt('${m0 + mi + 1}', mx + 3, rowTop - 12, 9);
+          final m = lane.measures[m0 + mi];
+          var nx = mx + 8;
+          for (final note in m.notes) {
+            _drawNote(canvas, nx, rowTop, note, notePaint, linePaint, txt);
+            nx += math.max(16.0, note.dur * 14);
+          }
+        }
+        final xEnd = x0 + count * measureW;
+        canvas.drawLine(Offset(xEnd - 4, rowTop), Offset(xEnd - 4, rowTop + staffH), Paint()..color = const Color(0xFFCFC6B8)..strokeWidth = 3);
+        canvas.drawLine(Offset(xEnd, rowTop), Offset(xEnd, rowTop + staffH), linePaint);
       }
     }
-    // numéros de mesures
-    final tp = TextPainter(
-        textDirection: TextDirection.ltr,
-        text: TextSpan(
-            style: const TextStyle(color: Color(0xFF8A8177), fontSize: 10),
-            text: ''));
-    for (var m = 0; m < beats ~/ 4; m++) {
-      tp.text = TextSpan(
-          style: const TextStyle(color: Color(0xFF8A8177), fontSize: 10),
-          text: '${m + 1}');
-      tp.layout();
-      tp.paint(canvas, Offset(m * 4 * cellW + 3, 2));
+
+    // curseur
+    if (cursor.lane < n.lanes.length) {
+      final row = cursor.measure ~/ perRow;
+      final mi = cursor.measure % perRow;
+      final cx = marginL + mi * measureW + 8 + (cursor.beat / bpm) * (measureW - 16);
+      final cy = 12 + cursor.lane * rows * (staffH + 18) + row * (staffH + 18);
+      canvas.drawLine(Offset(cx, cy - 6), Offset(cx, cy + staffH + 6), Paint()..color = AppColors.primary..strokeWidth = 2);
+    }
+  }
+
+  void _drawNote(Canvas canvas, double x, double rowTop, NotationNote note, Paint notePaint, Paint linePaint, void Function(String, double, double, double, {bool bold}) txt) {
+    final y = rowTop + stepY(note.step);
+    if (note.acc != null) {
+      txt(note.acc == 'sharp' ? '♯' : note.acc == 'flat' ? '♭' : '♮', x - 10, y - 6, 14);
+    }
+    for (var s = -2; s >= note.step; s -= 2) {
+      canvas.drawLine(Offset(x - 7, rowTop + stepY(s)), Offset(x + 7, rowTop + stepY(s)), linePaint);
+    }
+    for (var s = 10; s <= note.step; s += 2) {
+      canvas.drawLine(Offset(x - 7, rowTop + stepY(s)), Offset(x + 7, rowTop + stepY(s)), linePaint);
+    }
+    final head = Paint()..color = notePaint.color;
+    canvas.drawOval(Rect.fromCenter(center: Offset(x, y), width: 9.2, height: 6.8), head);
+    if (note.hollow) {
+      canvas.drawOval(Rect.fromCenter(center: Offset(x, y), width: 9.2, height: 6.8),
+          Paint()..color = const Color(0xFF161310));
+      canvas.drawOval(Rect.fromCenter(center: Offset(x, y), width: 9.2, height: 6.8),
+          Paint()..style = PaintingStyle.stroke..color = const Color(0xFFCFC6B8)..strokeWidth = 1.6);
+    }
+    final up = note.step < 4;
+    final stemPaint = Paint()..color = const Color(0xFFCFC6B8);
+    if (up) {
+      canvas.drawLine(Offset(x + 4.4, y - 1), Offset(x + 4.4, y - lineGap * 3.5), stemPaint);
+    } else {
+      canvas.drawLine(Offset(x - 4.4, y + 1), Offset(x - 4.4, y + lineGap * 3.5), stemPaint);
+    }
+    final flagPaint = Paint()..color = const Color(0xFFCFC6B8);
+    for (var f = 0; f < note.flags; f++) {
+      final fy = up ? y - lineGap * 3.5 + f * 6 : y + lineGap * 3.5 - f * 6;
+      final p = Path()
+        ..moveTo(up ? x + 4.4 : x - 4.4, fy)
+        ..quadraticBezierTo(up ? x + 12 : x - 12, fy + (up ? 3 : -3), up ? x + 8 : x - 8, fy + (up ? 9 : -9))
+        ..quadraticBezierTo(up ? x + 6 : x - 6, fy + (up ? 5 : -5), up ? x + 4.4 : x - 4.4, fy + (up ? 2 : -2))
+        ..close();
+      canvas.drawPath(p, flagPaint);
     }
   }
 
   @override
-  bool shouldRepaint(covariant _PianoRollPainter old) =>
-      old.score != score || old.lane != lane;
+  bool shouldRepaint(covariant _StaffPainter old) => old.score != score || old.cursor != cursor;
 }

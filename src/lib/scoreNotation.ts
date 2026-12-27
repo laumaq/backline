@@ -1,0 +1,198 @@
+// ---------------------------------------------------------------------------
+// Mise en page de la notation musicale (pure, testable) — miroir de
+// mobile/lib/core/score_notation.dart. Produit des "systems" (lignes de
+// portée) avec mesures et notes positionnées en "steps" diatoniques
+// (0 = ligne du bas de la portée en clé de sol : mi4).
+// ---------------------------------------------------------------------------
+
+import type { Accidental, ScoreData, ScoreLane, ScoreNote } from "./score";
+
+// pc (0=C..11=B) -> [index lettre diatonique 0..6, altération implicite]
+const PC_TO_LETTER: [number, Accidental | null][] = [
+  [0, null], [0, "sharp"], [1, null], [1, "sharp"], [2, null],
+  [3, null], [3, "sharp"], [4, null], [4, "sharp"], [5, null],
+  [5, "sharp"], [6, null],
+];
+
+// ordre des dièses / bémols dans l'armure
+const SHARP_ORDER = [5, 0, 7, 2, 9, 4, 11]; // F C G D A E B (pc)
+const FLAT_ORDER = [10, 3, 8, 1, 6, 11, 4]; // B E A D G C F (pc)
+
+export interface KeySigInfo {
+  sharps: number[]; // pc des notes diésées par l'armure
+  flats: number[];
+}
+
+export function keySigInfo(keySig: number): KeySigInfo {
+  const k = Math.max(-7, Math.min(7, keySig));
+  return {
+    sharps: k > 0 ? SHARP_ORDER.slice(0, k) : [],
+    flats: k < 0 ? FLAT_ORDER.slice(0, -k) : [],
+  };
+}
+
+/** Step diatonique absolu d'une hauteur MIDI (0 = do4). */
+export function diatonicStep(pitch: number): number {
+  const octave = Math.floor(pitch / 12) - 1;
+  const pc = ((pitch % 12) + 12) % 12;
+  const [letter] = PC_TO_LETTER[pc];
+  return octave * 7 + letter; // do4 = octave 4, lettre 0 -> 28
+}
+
+/** Altération effective d'une note (explicite > armure). pc relatif à la clé. */
+export function effectiveAccidental(
+  note: ScoreNote,
+  keySig: number
+): Accidental | null {
+  if (note.acc) return note.acc;
+  const { sharps, flats } = keySigInfo(keySig);
+  const pc = ((note.p % 12) + 12) % 12;
+  if (sharps.includes(pc)) return "sharp";
+  if (flats.includes(pc)) return "flat";
+  return null;
+}
+
+/** Durée notée la plus proche (en temps) : 4,2,1,0.5,0.25. */
+export function notationDuration(d: number): number {
+  const options = [4, 2, 1, 0.5, 0.25];
+  let best = options[0];
+  for (const o of options) if (Math.abs(o - d) <= Math.abs(best - d)) best = o;
+  return best;
+}
+
+export interface NotationNote {
+  step: number; // position verticale (0 = ligne du bas, clé de sol)
+  acc: Accidental | null;
+  dur: number; // durée notée (temps)
+  hollow: boolean; // ronde/blanche = creuse
+  flags: number; // 0, 1 (croche), 2 (double croche)
+}
+
+export interface NotationMeasure {
+  notes: NotationNote[]; // triées par départ
+  beats: number; // durée de la mesure
+}
+
+export interface NotationLane {
+  instrument: string;
+  measures: NotationMeasure[];
+}
+
+export interface NotationData {
+  clef: "treble" | "bass";
+  keySig: number;
+  timeSig: [number, number];
+  lanes: NotationLane[];
+}
+
+/** Convertit une partition en notation (par mesure de timeSig). */
+export function layoutScore(score: ScoreData): NotationData {
+  const clef = score.clef ?? "treble";
+  const keySig = score.keySig ?? 0;
+  const timeSig = score.timeSig ?? [4, 4];
+  const beatsPerMeasure = timeSig[0] * (4 / timeSig[1]);
+  const lanes: NotationLane[] = score.lanes
+    .filter((l) => l.instrument !== "drums")
+    .map((lane: ScoreLane) => {
+      const sorted = [...lane.notes].sort((a, b) => a.s - b.s);
+      const measures: NotationMeasure[] = [];
+      const totalBeats = Math.max(
+        beatsPerMeasure,
+        ...sorted.map((n) => n.s + n.d)
+      );
+      const count = Math.ceil(totalBeats / beatsPerMeasure);
+      for (let m = 0; m < count; m++) {
+        const start = m * beatsPerMeasure;
+        const notes = sorted
+          .filter((n) => n.s >= start && n.s < start + beatsPerMeasure)
+          .map((n) => {
+            const dur = notationDuration(n.d);
+            return {
+              step: diatonicStep(n.p) - 30, // relatif : 0 = mi4 (ligne du bas, clé de sol)
+              acc: effectiveAccidental(n, keySig),
+              dur,
+              hollow: dur >= 2,
+              flags: dur === 0.5 ? 1 : dur === 0.25 ? 2 : 0,
+            };
+          });
+        measures.push({ notes, beats: beatsPerMeasure });
+      }
+      return { instrument: lane.instrument, measures };
+    });
+  return { clef, keySig, timeSig, lanes };
+}
+
+// ---------------------------------------------------------------------------
+// Édition sur la portée : insertion d'une note à une position de curseur.
+// ---------------------------------------------------------------------------
+
+/** Hauteur MIDI correspondant à un step de portée (armure appliquée). */
+export function stepToPitch(step: number, keySig: number): number {
+  const abs = 30 + step; // step 0 = mi4 (diatonicStep(64)=30)
+  const octave = Math.floor(abs / 7);
+  const letter = abs % 7;
+  const letterPc = [0, 2, 4, 5, 7, 9, 11][letter];
+  let pitch = (octave + 1) * 12 + letterPc;
+  const { sharps, flats } = keySigInfo(keySig);
+  if (sharps.includes(letterPc)) pitch += 1;
+  if (flats.includes(letterPc)) pitch -= 1;
+  return pitch;
+}
+
+export function beatsPerMeasure(timeSig: [number, number]): number {
+  return timeSig[0] * (4 / timeSig[1]);
+}
+
+export interface Cursor {
+  lane: number;
+  measure: number;
+  beat: number; // position dans la mesure (temps)
+}
+
+/** Nombre de mesures nécessaires pour contenir le curseur. */
+export function measureCount(score: ScoreData): number {
+  const bpm = beatsPerMeasure(score.timeSig ?? [4, 4]);
+  let max = bpm;
+  for (const l of score.lanes)
+    for (const n of l.notes) max = Math.max(max, n.s + n.d);
+  return Math.max(1, Math.ceil(max / bpm));
+}
+
+/**
+ * Insère (ou retire, si une note identique existe) à la position du curseur.
+ * Retourne le nouveau score et le nouveau curseur (avancé de `dur`).
+ */
+export function insertNoteAt(
+  score: ScoreData,
+  cursor: Cursor,
+  step: number,
+  dur: number,
+  acc: Accidental | null
+): { score: ScoreData; cursor: Cursor } {
+  const bpm = beatsPerMeasure(score.timeSig ?? [4, 4]);
+  const s = cursor.measure * bpm + cursor.beat;
+  const p = stepToPitch(step, score.keySig ?? 0);
+  if (acc === "sharp") {
+    // force l'altération : ajuste la hauteur en conséquence
+  }
+  const lanes = score.lanes.map((l) => ({ ...l, notes: [...l.notes] }));
+  const lane = lanes[cursor.lane];
+  if (!lane) return { score, cursor };
+  const i = lane.notes.findIndex((n) => Math.abs(n.s - s) < 1e-6 && n.p === p);
+  if (i >= 0) {
+    lane.notes.splice(i, 1); // re-clic = suppression
+  } else {
+    let pitch = p;
+    if (acc === "sharp") pitch += 1;
+    if (acc === "flat") pitch -= 1;
+    lane.notes.push({ p: pitch, s, d: dur, v: 0.9, ...(acc ? { acc } : {}) });
+    lane.notes.sort((a, b) => a.s - b.s || a.p - b.p);
+  }
+  let beat = cursor.beat + dur;
+  let measure = cursor.measure;
+  while (beat >= bpm - 1e-9) {
+    beat -= bpm;
+    measure += 1;
+  }
+  return { score: { ...score, lanes }, cursor: { lane: cursor.lane, measure, beat } };
+}

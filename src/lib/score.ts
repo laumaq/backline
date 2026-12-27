@@ -15,11 +15,13 @@ export const INSTRUMENTS = [
 ] as const;
 export type Instrument = (typeof INSTRUMENTS)[number];
 
+export type Accidental = "sharp" | "flat" | "natural";
 export interface ScoreNote {
   p: number; // hauteur MIDI (batterie : 36=kick, 38=snare, 42=hat, 46=open hat)
   s: number; // départ en temps
   d: number; // durée en temps
   v: number; // vélocité 0..1
+  acc?: Accidental; // altération explicite (sinon résolue via l'armure)
 }
 export interface ScoreLane {
   instrument: Instrument;
@@ -29,6 +31,10 @@ export interface ScoreData {
   version: 1;
   tempo: number; // BPM
   lanes: ScoreLane[];
+  // Notation (optionnels, défaut : clé de sol, do majeur, 4/4)
+  clef?: "treble" | "bass";
+  keySig?: number; // -7 (7 bémols) .. +7 (7 dièses)
+  timeSig?: [number, number]; // ex. [4, 4], [6, 8]
 }
 
 export function emptyScore(tempo = 120): ScoreData {

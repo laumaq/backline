@@ -2,9 +2,10 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:backline/core/score_notation.dart';
 import 'package:backline/core/score_synth.dart';
 
-void main() {
+void synthTests() {
   test('midiToFreq : la4 = 440 Hz', () {
     expect(midiToFreq(69), 440.0);
     expect(midiToFreq(60), closeTo(261.6256, 0.01));
@@ -80,4 +81,72 @@ void main() {
     expect(back.lanes[0].notes.first.d, 1.5);
     expect(back.lanes[1].notes.first.p, 36);
   });
+}
+
+void notationTests() {
+  group('notation', () {
+    test('stepToPitch : mi4 = step 0, fa# en ré majeur', () {
+      expect(stepToPitch(0, 0), 64);
+      expect(stepToPitch(1, 0), 65); // fa4
+      expect(stepToPitch(1, 2), 66); // fa# (ré majeur)
+    });
+
+    test('insertNoteAt : pose une note et avance le curseur', () {
+      var sc = ScoreData(tempo: 120, lanes: [ScoreLane(instrument: 'piano')]);
+      var r = insertNoteAt(sc, const Cursor(lane: 0, measure: 0, beat: 0), 0, 1, null);
+      expect(r.score.lanes[0].notes.length, 1);
+      expect(r.score.lanes[0].notes[0].p, 64);
+      expect(r.cursor.beat, 1);
+      var cur = r.cursor;
+      sc = r.score;
+      for (var i = 0; i < 3; i++) {
+        final r2 = insertNoteAt(sc, cur, 2, 1, null);
+        sc = r2.score;
+        cur = r2.cursor;
+      }
+      expect(cur.measure, 1);
+      expect(cur.beat, 0);
+      expect(sc.lanes[0].notes.length, 4);
+    });
+
+    test('insertNoteAt : re-clic supprime, altération décale la hauteur', () {
+      var sc = ScoreData(lanes: [ScoreLane(instrument: 'piano')]);
+      final r = insertNoteAt(sc, const Cursor(lane: 0, measure: 0, beat: 0), 0, 1, null);
+      final r2 = insertNoteAt(r.score, const Cursor(lane: 0, measure: 0, beat: 0), 0, 1, null);
+      expect(r2.score.lanes[0].notes.length, 0);
+      final r3 = insertNoteAt(sc, const Cursor(lane: 0, measure: 0, beat: 0), 0, 1, 'sharp');
+      expect(r3.score.lanes[0].notes[0].p, 65);
+      expect(r3.score.lanes[0].notes[0].acc, 'sharp');
+    });
+
+    test('layoutScore : mesures 4/4, batterie exclue, armure appliquée', () {
+      final sc = ScoreData(tempo: 120, keySig: 2, timeSig: [4, 4], lanes: [
+        ScoreLane(instrument: 'piano', notes: [
+          const ScoreNote(p: 65, s: 0, d: 1, v: 1),
+          const ScoreNote(p: 64, s: 4, d: 1, v: 1),
+        ]),
+        ScoreLane(instrument: 'drums', notes: [const ScoreNote(p: 36, s: 0, d: 1, v: 1)]),
+      ]);
+      final n = layoutScore(sc);
+      expect(n.lanes.length, 1);
+      expect(n.lanes[0].measures.length, 2);
+      expect(n.lanes[0].measures[0].notes[0].acc, 'sharp');
+      expect(n.lanes[0].measures[1].notes[0].acc, isNull);
+    });
+
+    test('layoutScore : 6/8 = 3 temps par mesure', () {
+      final sc = ScoreData(tempo: 120, timeSig: [6, 8], lanes: [
+        ScoreLane(instrument: 'piano', notes: [
+          const ScoreNote(p: 60, s: 0, d: 1, v: 1),
+          const ScoreNote(p: 62, s: 3, d: 1, v: 1),
+        ]),
+      ]);
+      expect(layoutScore(sc).lanes[0].measures.length, 2);
+    });
+  });
+}
+
+void main() {
+  synthTests();
+  notationTests();
 }

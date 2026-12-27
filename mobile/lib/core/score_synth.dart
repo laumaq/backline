@@ -21,13 +21,15 @@ class ScoreNote {
   final double s; // départ en temps
   final double d; // durée en temps
   final double v; // vélocité 0..1
-  const ScoreNote({required this.p, required this.s, required this.d, required this.v});
-  Map<String, dynamic> toJson() => {'p': p, 's': s, 'd': d, 'v': v};
+  final String? acc; // altération explicite : 'sharp' | 'flat' | 'natural'
+  const ScoreNote({required this.p, required this.s, required this.d, required this.v, this.acc});
+  Map<String, dynamic> toJson() => {'p': p, 's': s, 'd': d, 'v': v, if (acc != null) 'acc': acc};
   factory ScoreNote.fromJson(Map<String, dynamic> j) => ScoreNote(
         p: (j['p'] as num).toInt(),
         s: (j['s'] as num).toDouble(),
         d: (j['d'] as num).toDouble(),
         v: (j['v'] as num).toDouble(),
+        acc: j['acc'] as String?,
       );
 }
 
@@ -51,14 +53,30 @@ class ScoreLane {
 class ScoreData {
   int tempo;
   List<ScoreLane> lanes;
-  ScoreData({this.tempo = 120, List<ScoreLane>? lanes}) : lanes = lanes ?? [];
+  String clef; // 'treble' | 'bass'
+  int keySig; // -7..7
+  List<int> timeSig; // ex. [4, 4]
+  ScoreData({
+    this.tempo = 120,
+    List<ScoreLane>? lanes,
+    this.clef = 'treble',
+    this.keySig = 0,
+    List<int>? timeSig,
+  })  : lanes = lanes ?? [],
+        timeSig = timeSig ?? [4, 4];
   Map<String, dynamic> toJson() => {
         'version': 1,
         'tempo': tempo,
+        'clef': clef,
+        'keySig': keySig,
+        'timeSig': timeSig,
         'lanes': lanes.map((l) => l.toJson()).toList(),
       };
   factory ScoreData.fromJson(Map<String, dynamic> j) => ScoreData(
         tempo: (j['tempo'] as num?)?.toInt() ?? 120,
+        clef: (j['clef'] as String?) ?? 'treble',
+        keySig: (j['keySig'] as num?)?.toInt() ?? 0,
+        timeSig: ((j['timeSig'] as List?)?.map((e) => (e as num).toInt()).toList()) ?? [4, 4],
         lanes: ((j['lanes'] as List?) ?? [])
             .map((l) => ScoreLane.fromJson(l as Map<String, dynamic>))
             .toList(),

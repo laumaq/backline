@@ -1,6 +1,7 @@
-// src/app/[groupId]/score/page.tsx — éditeur/lecteur de partitions écrites
-// (piano-roll). ?id=<scoreId> pour charger, ?track=<trackId> pour lier à un
-// morceau. Sauvegarde dans la table scores (data JSON, scopé groupe via from()).
+// src/app/[groupId]/score/page.tsx — éditeur/lecteur de partitions écrites :
+// notation classique (portées, clé, armure, chiffrage, altérations), saisie
+// directement sur la portée. ?id=<scoreId> pour charger, ?track=<trackId>
+// pour lier à un morceau. Sauvegarde dans la table scores (scopé groupe).
 
 "use client";
 
@@ -8,24 +9,33 @@ import { from, groupPayload } from "@/lib/group";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import GLink from "@/components/GLink";
+import ScoreEditor from "@/components/ScoreEditor";
 import { useI18n } from "@/lib/i18n";
-import { useGroup } from "@/lib/groupContext";
 import {
   INSTRUMENTS,
   emptyScore,
-  midiToFreq,
   renderScore,
+  type Accidental,
   type Instrument,
   type ScoreData,
   type ScoreLane,
-  type ScoreNote,
 } from "@/lib/score";
+import type { Cursor } from "@/lib/scoreNotation";
 
-const PITCH_MIN = 36; // do2
-const PITCH_MAX = 84; // do6
-const BEATS = 64; // 16 mesures 4/4
-const CELL_W = 26;
-const CELL_H = 16;
+const DURATIONS = [
+  { d: 4, glyph: "𝅝", label: "ronde" },
+  { d: 2, glyph: "𝅗𝅥", label: "blanche" },
+  { d: 1, glyph: "𝅘𝅥", label: "noire" },
+  { d: 0.5, glyph: "𝅘𝅥𝅮", label: "croche" },
+  { d: 0.25, glyph: "𝅘𝅥𝅯", label: "double" },
+];
+const TIME_SIGS: [number, number][] = [
+  [4, 4],
+  [3, 4],
+  [2, 4],
+  [6, 8],
+  [3, 8],
+];
 
 export default function ScorePage() {
   return (
@@ -37,7 +47,6 @@ export default function ScorePage() {
 
 function ScoreInner() {
   const { t } = useI18n();
-  const { gpath: gp } = useGroup();
   const searchParams = useSearchParams();
   const scoreId = searchParams.get("id");
   const trackId = searchParams.get("track");
@@ -45,17 +54,17 @@ function ScoreInner() {
   const [id, setId] = useState<string | null>(scoreId);
   const [title, setTitle] = useState("");
   const [score, setScore] = useState<ScoreData>(emptyScore());
+  const [cursor, setCursor] = useState<Cursor>({ lane: 0, measure: 0, beat: 0 });
   const [lane, setLane] = useState(0);
   const [dur, setDur] = useState(1);
+  const [acc, setAcc] = useState<Accidental | null>(null);
   const [playing, setPlaying] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(!!scoreId);
 
-  const canvasRef = useRef<HTMLCanvasElement>(null);
   const audioRef = useRef<{ ctx: AudioContext; src: AudioBufferSourceNode } | null>(null);
 
-  // Chargement d'une partition existante.
   useEffect(() => {
     if (!scoreId) return;
     from("scores")
@@ -80,102 +89,6 @@ function ScoreInner() {
         .replace(/_([a-z])/g, (_m, c: string) => c.toUpperCase())}`
     );
 
-  // --- Piano-roll ---
-  const draw = useCallback(() => {
-    const cv = canvasRef.current;
-    if (!cv) return;
-    const ctx = cv.getContext("2d");
-    if (!ctx) return;
-    const sc = score;
-    const ln = lane;
-    const rows = PITCH_MAX - PITCH_MIN + 1;
-    ctx.clearRect(0, 0, cv.width, cv.height);
-    // fond + grille
-    for (let b = 0; b <= BEATS; b++) {
-      ctx.strokeStyle = b % 4 === 0 ? "#3b342c" : "#282320";
-      ctx.beginPath();
-      ctx.moveTo(b * CELL_W + 0.5, 0);
-      ctx.lineTo(b * CELL_W + 0.5, cv.height);
-      ctx.stroke();
-    }
-    for (let r = 0; r <= rows; r++) {
-      const y = r * CELL_H;
-      const pitch = PITCH_MAX - r;
-      const isBlack = [1, 3, 6, 8, 10].includes(pitch % 12);
-      ctx.fillStyle = isBlack ? "#1e1a16" : "#161310";
-      ctx.fillRect(0, y, cv.width, CELL_H);
-      ctx.strokeStyle = "#282320";
-      ctx.beginPath();
-      ctx.moveTo(0, y + 0.5);
-      ctx.lineTo(cv.width, y + 0.5);
-      ctx.stroke();
-    }
-    // notes
-    sc.lanes.forEach((l, li) => {
-      const active = li === ln;
-      ctx.fillStyle = active ? "#FFB224" : "#8a6a10";
-      for (const n of l.notes) {
-        const x = n.s * CELL_W;
-        const y = (PITCH_MAX - n.p) * CELL_H;
-        ctx.globalAlpha = active ? 0.95 : 0.45;
-        ctx.fillRect(x + 1, y + 1, Math.max(2, n.d * CELL_W - 2), CELL_H - 2);
-      }
-      ctx.globalAlpha = 1;
-    });
-    // libellés de mesures
-    ctx.fillStyle = "#8a8177";
-    ctx.font = "10px sans-serif";
-    for (let m = 0; m < BEATS / 4; m++) {
-      ctx.fillText(String(m + 1), m * 4 * CELL_W + 3, 10);
-    }
-  }, [score, lane]);
-
-  useEffect(() => {
-    draw();
-  }, [draw]);
-
-  const cellAt = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    const rect = (e.target as HTMLCanvasElement).getBoundingClientRect();
-    const x = (e.clientX - rect.left) / (rect.width / (BEATS * CELL_W));
-    const y = (e.clientY - rect.top) / (rect.height / ((PITCH_MAX - PITCH_MIN + 1) * CELL_H));
-    const beat = Math.max(0, Math.min(BEATS - 1, Math.floor(x / CELL_W)));
-    const pitch = PITCH_MAX - Math.max(0, Math.min(PITCH_MAX - PITCH_MIN, Math.floor(y / CELL_H)));
-    return { beat, pitch };
-  };
-
-  const toggleNote = (beat: number, pitch: number, add: boolean) => {
-    setScore((sc) => {
-      const lanes = sc.lanes.map((l) => ({ ...l, notes: [...l.notes] }));
-      const cur = lanes[lane];
-      if (!cur) return sc;
-      const i = cur.notes.findIndex((n) => n.p === pitch && n.s === beat);
-      if (i >= 0) {
-        if (!add) cur.notes.splice(i, 1);
-      } else if (add) {
-        cur.notes.push({ p: pitch, s: beat, d: dur, v: 0.9 });
-        cur.notes.sort((a, b) => a.s - b.s || a.p - b.p);
-      }
-      return { ...sc, lanes };
-    });
-    setSaved(false);
-  };
-
-  const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    const { beat, pitch } = cellAt(e);
-    const cur = score.lanes[lane];
-    const exists = cur?.notes.some((n) => n.p === pitch && n.s === beat) ?? false;
-    (e.target as HTMLCanvasElement).setPointerCapture(e.pointerId);
-    toggleNote(beat, pitch, !exists);
-  };
-  const onPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!e.buttons) return;
-    const { beat, pitch } = cellAt(e);
-    const cur = score.lanes[lane];
-    const exists = cur?.notes.some((n) => n.p === pitch && n.s === beat) ?? false;
-    if (!exists) toggleNote(beat, pitch, true);
-  };
-
-  // --- Lecture ---
   const stop = useCallback(() => {
     audioRef.current?.src.stop();
     audioRef.current?.ctx.close();
@@ -198,7 +111,6 @@ function ScoreInner() {
     setPlaying(true);
   };
 
-  // --- Sauvegarde ---
   const save = async () => {
     setError(null);
     const row = groupPayload("scores", {
@@ -208,10 +120,7 @@ function ScoreInner() {
       data: score,
       updated_at: new Date().toISOString(),
     });
-    const { data, error: e } = await from("scores")
-      .upsert(row)
-      .select("id")
-      .single();
+    const { data, error: e } = await from("scores").upsert(row).select("id").single();
     if (e) setError(e.message);
     else {
       if (data) setId(data.id as string);
@@ -223,22 +132,24 @@ function ScoreInner() {
     setScore((sc) => {
       const lanes: ScoreLane[] = [...sc.lanes, { instrument: "piano", notes: [] }];
       setLane(lanes.length - 1);
+      setCursor({ lane: lanes.length - 1, measure: 0, beat: 0 });
       return { ...sc, lanes };
     });
     setSaved(false);
   };
 
   const setInstrument = (i: Instrument) => {
-    setScore((sc) => {
-      const lanes = sc.lanes.map((l, li) => (li === lane ? { ...l, instrument: i } : l));
-      return { ...sc, lanes };
-    });
+    setScore((sc) => ({
+      ...sc,
+      lanes: sc.lanes.map((l, li) => (li === lane ? { ...l, instrument: i } : l)),
+    }));
     setSaved(false);
   };
 
   const deleteLane = () => {
     setScore((sc) => ({ ...sc, lanes: sc.lanes.filter((_, li) => li !== lane) }));
     setLane((l) => Math.max(0, l - 1));
+    setCursor((c) => ({ ...c, lane: Math.max(0, lane - 1) }));
     setSaved(false);
   };
 
@@ -246,9 +157,22 @@ function ScoreInner() {
     setScore((sc) => ({ ...sc, tempo: Math.max(30, Math.min(300, bpm || 120)) }));
     setSaved(false);
   };
+  const setClef = (clef: "treble" | "bass") => {
+    setScore((sc) => ({ ...sc, clef }));
+    setSaved(false);
+  };
+  const setKeySig = (k: number) => {
+    setScore((sc) => ({ ...sc, keySig: k }));
+    setSaved(false);
+  };
+  const setTimeSig = (ts: [number, number]) => {
+    setScore((sc) => ({ ...sc, timeSig: ts }));
+    setSaved(false);
+  };
 
   const inputCls = "rounded border p-2 dark:bg-zinc-900 dark:border-zinc-700";
-  const rows = PITCH_MAX - PITCH_MIN + 1;
+  const toolBtn = (active: boolean) =>
+    `rounded border px-2 py-1 text-sm ${active ? "bg-blue-600/15 border-blue-600 text-[#FFB224] font-semibold" : "dark:border-zinc-700"}`;
 
   return (
     <main className="w-full max-w-5xl mx-auto p-4 sm:p-8 space-y-4">
@@ -267,7 +191,7 @@ function ScoreInner() {
           value={title}
           onChange={(e) => { setTitle(e.target.value); setSaved(false); }}
           placeholder={t("score.titlePh")}
-          className={`${inputCls} w-56`}
+          className={`${inputCls} w-48`}
         />
         <label className="text-sm text-zinc-500 flex items-center gap-1">
           {t("score.tempo")}
@@ -277,14 +201,59 @@ function ScoreInner() {
             className={`${inputCls} w-20`}
           />
         </label>
-        <label className="text-sm text-zinc-500 flex items-center gap-1">
-          {t("score.duration")}
-          <select value={dur} onChange={(e) => setDur(Number(e.target.value))} className={inputCls}>
-            {[0.5, 1, 2, 4].map((d) => (
-              <option key={d} value={d}>{d} {t("score.beats")}</option>
-            ))}
-          </select>
-        </label>
+        <span className="text-sm text-zinc-500">{t("score.duration")}</span>
+        {DURATIONS.map((d) => (
+          <button key={d.d} onClick={() => setDur(d.d)} className={toolBtn(dur === d.d)} title={d.label}>
+            {d.glyph}
+          </button>
+        ))}
+        <span className="text-sm text-zinc-500 ml-2">♯♭</span>
+        {(["sharp", "flat", "natural"] as Accidental[]).map((a) => (
+          <button
+            key={a}
+            onClick={() => setAcc(acc === a ? null : a)}
+            className={toolBtn(acc === a)}
+          >
+            {a === "sharp" ? "♯" : a === "flat" ? "♭" : "♮"}
+          </button>
+        ))}
+        <button onClick={() => setAcc(null)} className={toolBtn(acc === null)}>
+          {t("score.accNone")}
+        </button>
+        <select
+          value={score.clef ?? "treble"}
+          onChange={(e) => setClef(e.target.value as "treble" | "bass")}
+          className={inputCls}
+          title={t("score.clef")}
+        >
+          <option value="treble">{t("score.clefTreble")}</option>
+          <option value="bass">{t("score.clefBass")}</option>
+        </select>
+        <select
+          value={score.keySig ?? 0}
+          onChange={(e) => setKeySig(Number(e.target.value))}
+          className={inputCls}
+          title={t("score.keySig")}
+        >
+          {Array.from({ length: 15 }, (_, i) => i - 7).map((k) => (
+            <option key={k} value={k}>
+              {k > 0 ? `${k}♯` : k < 0 ? `${-k}♭` : t("score.keyNone")}
+            </option>
+          ))}
+        </select>
+        <select
+          value={`${score.timeSig ?? [4, 4]}`}
+          onChange={(e) => {
+            const [a, b] = e.target.value.split(",").map(Number) as [number, number];
+            setTimeSig([a, b]);
+          }}
+          className={inputCls}
+          title={t("score.timeSig")}
+        >
+          {TIME_SIGS.map(([a, b]) => (
+            <option key={`${a}/${b}`} value={`${a},${b}`}>{a}/{b}</option>
+          ))}
+        </select>
         {playing ? (
           <button onClick={stop} className="rounded bg-red-600 px-4 py-2 text-white">{t("score.stop")}</button>
         ) : (
@@ -300,12 +269,8 @@ function ScoreInner() {
         {score.lanes.map((l, li) => (
           <button
             key={li}
-            onClick={() => setLane(li)}
-            className={`rounded px-3 py-1.5 text-sm border ${
-              li === lane
-                ? "bg-blue-600/15 border-blue-600 text-[#FFB224] font-semibold"
-                : "border-zinc-300 dark:border-zinc-700"
-            }`}
+            onClick={() => { setLane(li); setCursor({ lane: li, measure: 0, beat: 0 }); }}
+            className={toolBtn(li === lane)}
           >
             {li + 1}. {instrLabel(l.instrument)}
           </button>
@@ -331,20 +296,15 @@ function ScoreInner() {
         )}
       </div>
 
-      {/* piano-roll */}
-      <div className="overflow-auto rounded-lg border dark:border-zinc-800 max-h-[70vh]">
-        <canvas
-          ref={canvasRef}
-          width={BEATS * CELL_W}
-          height={rows * CELL_H}
-          className="block touch-none cursor-crosshair"
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-        />
-      </div>
-      <p className="text-xs text-zinc-500">
-        {midiToFreq(60).toFixed(1)} Hz — {t("score.duration")} : {dur}
-      </p>
+      {/* portée interactive */}
+      <ScoreEditor
+        score={score}
+        cursor={{ ...cursor, lane }}
+        dur={dur}
+        acc={acc}
+        onChange={(s) => { setScore(s); setSaved(false); }}
+        onCursor={setCursor}
+      />
     </main>
   );
 }

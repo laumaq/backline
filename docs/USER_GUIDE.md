@@ -76,8 +76,12 @@ partition** : page `/[groupId]/partitions` (web) → section « Partitions
 écrites », ou écran `/partitions` (mobile) → même section, bouton « ＋ Nouvelle
 partition » → éditeur `/[groupId]/score` (web) / `/score` (mobile).
 
-- Piano-roll : clic = poser/retirer une note (durée choisie : ½, 1, 2 ou 4 temps),
-  glisser = peindre. Plage do2–do6, 16 mesures 4/4.
+- **Notation classique directement éditable** : portées, clé de sol/fa,
+  armure (−7♭ à +7♯), chiffrage (4/4, 3/4, 2/4, 6/8, 3/8), altérations
+  ♯/♭/♮, têtes pleines/creuses, hampes, crochets, lignes supplémentaires,
+  barres de mesure. Clic sur la portée = poser/retirer une note à cette hauteur
+  et cette position ; le curseur avance de la durée choisie (ronde → double
+  croche).
 - Pistes multi-instruments avec banques de sons : **piano, guitare clean,
   guitare drive, guitare disto, basse, batterie** (36=kick, 38=snare, 42=hat,
   46=open hat).
