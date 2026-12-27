@@ -28,6 +28,9 @@ function PartitionsInner() {
   const { gpath: gp } = useGroup();
   const searchParams = useSearchParams();
   const [items, setItems] = useState<Partition[]>([]);
+  const [scores, setScores] = useState<
+    { id: string; title: string; track_id: string | null; updated_at: string }[]
+  >([]);
   const [tracks, setTracks] = useState<Pick<Track, "id" | "title">[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -49,10 +52,14 @@ function PartitionsInner() {
         .select("*, track:tracks!partitions_track_id_fkey(title)")
         .order("created_at", { ascending: false }),
       from("tracks").select("id, title").order("title"),
+      from("scores")
+        .select("id, title, track_id, updated_at")
+        .order("updated_at", { ascending: false }),
     ])
-      .then(([p, tr]) => {
+      .then(([p, tr, sc]) => {
         setItems((p.data ?? []) as Partition[]);
         setTracks((tr.data ?? []) as Pick<Track, "id" | "title">[]);
+        setScores((sc.data ?? []) as typeof scores);
         setLoading(false);
       })
       .catch((e) => {
@@ -266,6 +273,52 @@ function PartitionsInner() {
           {allTags.map((tag) => `#${tag}`).join(" ")}
         </p>
       )}
+
+      {/* Partitions écrites (éditeur piano-roll) */}
+      <section className="space-y-2">
+        <div className="flex items-center gap-3">
+          <h2 className="text-xl font-semibold">{t("score.section")}</h2>
+          <GLink
+            href={`/score${trackFilter !== "all" && trackFilter !== "none" ? `?track=${trackFilter}` : ""}`}
+            className="rounded bg-blue-600 px-3 py-1.5 text-sm text-white hover:bg-blue-700"
+          >
+            {t("score.newScore")}
+          </GLink>
+        </div>
+        <ul className="space-y-2">
+          {scores.map((s) => (
+            <li
+              key={s.id}
+              className="rounded-lg border bg-white dark:bg-zinc-900 dark:border-zinc-800 p-3 flex items-center gap-3"
+            >
+              <GLink
+                href={`/score?id=${s.id}`}
+                className="font-medium text-blue-600 hover:underline"
+              >
+                🎹 {s.title}
+              </GLink>
+              <span className="text-xs text-zinc-500">
+                {frDateTime(s.updated_at)}
+                {s.track_id ? ` · ${tracks.find((tr) => tr.id === s.track_id)?.title ?? ""}` : ""}
+              </span>
+              <button
+                onClick={async () => {
+                  if (!window.confirm(t("partitions.deleteConfirm"))) return;
+                  await from("scores").delete().eq("id", s.id);
+                  load();
+                }}
+                className="ml-auto text-xs text-red-500"
+                title={t("common.delete")}
+              >
+                🗑
+              </button>
+            </li>
+          ))}
+          {!loading && scores.length === 0 && (
+            <li className="text-sm text-zinc-500">{t("score.empty")}</li>
+          )}
+        </ul>
+      </section>
     </main>
   );
 }

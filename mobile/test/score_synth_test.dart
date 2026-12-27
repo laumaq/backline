@@ -1,0 +1,83 @@
+import 'dart:math';
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:backline/core/score_synth.dart';
+
+void main() {
+  test('midiToFreq : la4 = 440 Hz', () {
+    expect(midiToFreq(69), 440.0);
+    expect(midiToFreq(60), closeTo(261.6256, 0.01));
+  });
+
+  test('durée = max(s+d), min 4 temps', () {
+    final s = ScoreData(tempo: 120);
+    expect(scoreDurationBeats(s), 4.0);
+    s.lanes.add(ScoreLane(
+        instrument: 'piano',
+        notes: [const ScoreNote(p: 60, s: 8, d: 2, v: 1)]));
+    expect(scoreDurationBeats(s), 10.0);
+  });
+
+  test('renderScore : longueur conforme au tempo', () {
+    final s = ScoreData(
+        tempo: 120,
+        lanes: [ScoreLane(instrument: 'piano', notes: [const ScoreNote(p: 69, s: 0, d: 1, v: 1)])]);
+    final out = renderScore(s, 8000);
+    expect(out.length, (4.5 * 8000).ceil());
+  });
+
+  test('renderScore : déterministe et non silencieux pour chaque banque', () {
+    for (final instrument in instruments) {
+      ScoreData mk() => ScoreData(tempo: 100, lanes: [
+            ScoreLane(instrument: instrument, notes: [
+              ScoreNote(p: instrument == 'drums' ? 36 : 60, s: 0, d: 1, v: 0.9),
+              ScoreNote(p: instrument == 'drums' ? 38 : 64, s: 1, d: 1, v: 0.9),
+              ScoreNote(p: instrument == 'drums' ? 42 : 67, s: 2, d: 1, v: 0.9),
+            ]),
+          ]);
+      final a = renderScore(mk(), 8000);
+      final b = renderScore(mk(), 8000);
+      expect(a.sublist(0, 1000), b.sublist(0, 1000), reason: '$instrument déterministe');
+      var energy = 0.0;
+      for (final s in a) {
+        energy += s * s;
+      }
+      expect(energy, greaterThan(0.001), reason: '$instrument produit du son');
+    }
+  });
+
+  test('le tempo change la durée du rendu', () {
+    ScoreData mk(int tempo) => ScoreData(
+        tempo: tempo,
+        lanes: [ScoreLane(instrument: 'piano', notes: [const ScoreNote(p: 60, s: 0, d: 4, v: 1)])]);
+    expect(renderScore(mk(60), 8000).length, greaterThan(renderScore(mk(240), 8000).length));
+  });
+
+  test('encodeWav produit un WAV valide', () {
+    final pcm = renderScore(
+        ScoreData(tempo: 120, lanes: [
+          ScoreLane(instrument: 'piano', notes: [const ScoreNote(p: 69, s: 0, d: 1, v: 1)])
+        ]), 8000);
+    final wav = encodeWav(pcm, 8000);
+    expect(String.fromCharCodes(wav.sublist(0, 4)), 'RIFF');
+    expect(String.fromCharCodes(wav.sublist(8, 12)), 'WAVE');
+    expect(wav.length, 44 + pcm.length * 2);
+    final bd = ByteData.view(wav.buffer);
+    expect(bd.getUint32(40, Endian.little), pcm.length * 2);
+  });
+
+  test('aller-retour JSON du modèle', () {
+    final s = ScoreData(tempo: 132, lanes: [
+      ScoreLane(instrument: 'guitar_drive', notes: [const ScoreNote(p: 64, s: 0.5, d: 1.5, v: 0.8)]),
+      ScoreLane(instrument: 'drums', notes: [const ScoreNote(p: 36, s: 0, d: 1, v: 1)]),
+    ]);
+    final back = ScoreData.fromJson(s.toJson());
+    expect(back.tempo, 132);
+    expect(back.lanes.length, 2);
+    expect(back.lanes[0].instrument, 'guitar_drive');
+    expect(back.lanes[0].notes.first.p, 64);
+    expect(back.lanes[0].notes.first.d, 1.5);
+    expect(back.lanes[1].notes.first.p, 36);
+  });
+}

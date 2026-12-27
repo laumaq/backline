@@ -28,6 +28,7 @@ export const TABLES_WITH_GROUP = new Set([
   "notification_prefs",
   "notifications",
   "partitions",
+  "scores",
   "finances",
 ]);
 

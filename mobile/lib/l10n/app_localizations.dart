@@ -59,6 +59,24 @@ class AppLocalizations {
   String get groupsCreateHint => tr('groups.createHint');
   String get groupsNamePh => tr('groups.namePh');
   String get groupsNotLinked => tr('groups.notLinked');
+  String get scoreTitle => tr('score.title');
+  String get scoreNewScore => tr('score.newScore');
+  String get scoreSection => tr('score.section');
+  String get scoreEmpty => tr('score.empty');
+  String get scoreSave => tr('score.save');
+  String get scorePlay => tr('score.play');
+  String get scoreStop => tr('score.stop');
+  String get scoreTempo => tr('score.tempo');
+  String get scoreTitlePh => tr('score.titlePh');
+  String get scoreAddLane => tr('score.addLane');
+  String get scoreDeleteLane => tr('score.deleteLane');
+  String get scoreBeats => tr('score.beats');
+  String get scoreInstrPiano => tr('score.instrPiano');
+  String get scoreInstrGuitarClean => tr('score.instrGuitarClean');
+  String get scoreInstrGuitarDrive => tr('score.instrGuitarDrive');
+  String get scoreInstrGuitarDisto => tr('score.instrGuitarDisto');
+  String get scoreInstrBass => tr('score.instrBass');
+  String get scoreInstrDrums => tr('score.instrDrums');
   String get drawerFooter => tr('drawer.footer');
 
   // -- settings
@@ -163,6 +181,7 @@ const _fr = {
   'drawer.account': 'Compte', 'drawer.notifications': 'Notifications',
   'drawer.settings': 'Paramètres', 'drawer.finances': 'Finances', 'finances.title': 'Finances du groupe', 'drawer.logout': 'Se déconnecter',
   'drawer.myGroups': 'Mes groupes', 'groups.title': 'Mes groupes', 'groups.myGroups': 'Tes groupes', 'groups.new': 'Nouveau groupe', 'groups.create': 'Créer le groupe', 'groups.createFirst': 'Crée ton premier groupe', 'groups.createHint': 'Donne un nom à ton groupe pour commencer.', 'groups.namePh': 'Nom du groupe', 'groups.notLinked': 'Compte connecté mais aucun membre lié (members.user_id) — la création du groupe créera aussi ton profil membre.',
+  'score.title': 'Éditeur de partition', 'score.newScore': '＋ Nouvelle partition', 'score.section': 'Partitions écrites', 'score.empty': 'Aucune partition écrite.', 'score.save': 'Enregistrer', 'score.play': '▶ Lecture', 'score.stop': '■ Stop', 'score.tempo': 'Tempo (BPM)', 'score.titlePh': 'Titre de la partition', 'score.addLane': '＋ Ajouter une piste', 'score.deleteLane': 'Supprimer la piste', 'score.beats': 'temps', 'score.instrPiano': 'Piano', 'score.instrGuitarClean': 'Guitare clean', 'score.instrGuitarDrive': 'Guitare drive', 'score.instrGuitarDisto': 'Guitare disto', 'score.instrBass': 'Basse', 'score.instrDrums': 'Batterie',
   'drawer.footer': 'Backline — gestion de groupe',
   'settings.title': 'Paramètres', 'settings.playback': 'LECTURE',
   'settings.localDl': 'Télécharger les morceaux en local',
@@ -203,6 +222,7 @@ const _en = {
   'drawer.account': 'Account', 'drawer.notifications': 'Notifications',
   'drawer.settings': 'Settings', 'drawer.logout': 'Log out',
   'drawer.myGroups': 'My groups', 'groups.title': 'My groups', 'groups.myGroups': 'Your groups', 'groups.new': 'New group', 'groups.create': 'Create group', 'groups.createFirst': 'Create your first group', 'groups.createHint': 'Give your group a name to get started.', 'groups.namePh': 'Group name', 'groups.notLinked': 'Account signed in but no member linked (members.user_id) — creating the group will also create your member profile.',
+  'score.title': 'Score editor', 'score.newScore': '＋ New score', 'score.section': 'Written scores', 'score.empty': 'No written score yet.', 'score.save': 'Save', 'score.play': '▶ Play', 'score.stop': '■ Stop', 'score.tempo': 'Tempo (BPM)', 'score.titlePh': 'Score title', 'score.addLane': '＋ Add track', 'score.deleteLane': 'Delete track', 'score.beats': 'beats', 'score.instrPiano': 'Piano', 'score.instrGuitarClean': 'Clean guitar', 'score.instrGuitarDrive': 'Drive guitar', 'score.instrGuitarDisto': 'Distortion guitar', 'score.instrBass': 'Bass', 'score.instrDrums': 'Drums',
   'drawer.footer': 'Backline — band management',
   'settings.title': 'Settings', 'settings.playback': 'PLAYBACK',
   'settings.localDl': 'Download tracks locally',
@@ -243,6 +263,7 @@ const _de = {
   'drawer.account': 'Konto', 'drawer.notifications': 'Benachrichtigungen',
   'drawer.settings': 'Einstellungen', 'drawer.logout': 'Abmelden',
   'drawer.myGroups': 'Meine Gruppen', 'groups.title': 'Meine Gruppen', 'groups.myGroups': 'Deine Gruppen', 'groups.new': 'Neue Gruppe', 'groups.create': 'Gruppe erstellen', 'groups.createFirst': 'Erstelle deine erste Gruppe', 'groups.createHint': 'Gib deiner Gruppe einen Namen, um zu starten.', 'groups.namePh': 'Gruppenname', 'groups.notLinked': 'Konto angemeldet, aber kein Mitglied verknüpft (members.user_id) — das Erstellen der Gruppe legt auch dein Mitgliederprofil an.',
+  'score.title': 'Partitur-Editor', 'score.newScore': '＋ Neues Partitur', 'score.section': 'Geschriebene Partituren', 'score.empty': 'Noch kein geschriebenes Partitur.', 'score.save': 'Speichern', 'score.play': '▶ Abspielen', 'score.stop': '■ Stopp', 'score.tempo': 'Tempo (BPM)', 'score.titlePh': 'Titel des Partiturs', 'score.addLane': '＋ Spur hinzufügen', 'score.deleteLane': 'Spur löschen', 'score.beats': 'Schläge', 'score.instrPiano': 'Klavier', 'score.instrGuitarClean': 'Clean-Gitarre', 'score.instrGuitarDrive': 'Drive-Gitarre', 'score.instrGuitarDisto': 'Distortion-Gitarre', 'score.instrBass': 'Bass', 'score.instrDrums': 'Schlagzeug',
   'drawer.footer': 'Backline — Band-Management',
   'settings.title': 'Einstellungen', 'settings.playback': 'WIEDERGABE',
   'settings.localDl': 'Songs lokal herunterladen',
@@ -283,6 +304,7 @@ const _es = {
   'drawer.account': 'Cuenta', 'drawer.notifications': 'Notificaciones',
   'drawer.settings': 'Ajustes', 'drawer.logout': 'Cerrar sesión',
   'drawer.myGroups': 'Mis grupos', 'groups.title': 'Mis grupos', 'groups.myGroups': 'Tus grupos', 'groups.new': 'Nuevo grupo', 'groups.create': 'Crear grupo', 'groups.createFirst': 'Crea tu primer grupo', 'groups.createHint': 'Dale un nombre a tu grupo para empezar.', 'groups.namePh': 'Nombre del grupo', 'groups.notLinked': 'Cuenta conectada pero sin miembro vinculado (members.user_id) — crear el grupo también creará tu perfil de miembro.',
+  'score.title': 'Editor de partituras', 'score.newScore': '＋ Nueva partitura', 'score.section': 'Partituras escritas', 'score.empty': 'Aún no hay partituras escritas.', 'score.save': 'Guardar', 'score.play': '▶ Reproducir', 'score.stop': '■ Parar', 'score.tempo': 'Tempo (BPM)', 'score.titlePh': 'Título de la partitura', 'score.addLane': '＋ Añadir pista', 'score.deleteLane': 'Eliminar pista', 'score.beats': 'tiempos', 'score.instrPiano': 'Piano', 'score.instrGuitarClean': 'Guitarra clean', 'score.instrGuitarDrive': 'Guitarra drive', 'score.instrGuitarDisto': 'Guitarra distorsión', 'score.instrBass': 'Bajo', 'score.instrDrums': 'Batería',
   'drawer.footer': 'Backline — gestión de banda',
   'settings.title': 'Ajustes', 'settings.playback': 'REPRODUCCIÓN',
   'settings.localDl': 'Descargar los temas en local',
@@ -323,6 +345,7 @@ const _nl = {
   'drawer.account': 'Account', 'drawer.notifications': 'Meldingen',
   'drawer.settings': 'Instellingen', 'drawer.logout': 'Afmelden',
   'drawer.myGroups': 'Mijn groepen', 'groups.title': 'Mijn groepen', 'groups.myGroups': 'Jouw groepen', 'groups.new': 'Nieuwe groep', 'groups.create': 'Groep aanmaken', 'groups.createFirst': 'Maak je eerste groep aan', 'groups.createHint': 'Geef je groep een naam om te beginnen.', 'groups.namePh': 'Groepsnaam', 'groups.notLinked': 'Account ingelogd maar geen lid gekoppeld (members.user_id) — de groep aanmaken maakt ook je ledenprofiel aan.',
+  'score.title': 'Partituur-editor', 'score.newScore': '＋ Nieuw partituur', 'score.section': 'Geschreven partituren', 'score.empty': 'Nog geen geschreven partituur.', 'score.save': 'Opslaan', 'score.play': '▶ Afspelen', 'score.stop': '■ Stop', 'score.tempo': 'Tempo (BPM)', 'score.titlePh': 'Titel van het partituur', 'score.addLane': '＋ Spoor toevoegen', 'score.deleteLane': 'Spoor verwijderen', 'score.beats': 'slagen', 'score.instrPiano': 'Piano', 'score.instrGuitarClean': 'Clean gitaar', 'score.instrGuitarDrive': 'Drive gitaar', 'score.instrGuitarDisto': 'Distortion gitaar', 'score.instrBass': 'Bas', 'score.instrDrums': 'Drums',
   'drawer.footer': 'Backline — bandbeheer',
   'settings.title': 'Instellingen', 'settings.playback': 'AFSPELEN',
   'settings.localDl': 'Nummers lokaal downloaden',
@@ -363,6 +386,7 @@ const _it = {
   'drawer.account': 'Account', 'drawer.notifications': 'Notifiche',
   'drawer.settings': 'Impostazioni', 'drawer.logout': 'Disconnetti',
   'drawer.myGroups': 'I miei gruppi', 'groups.title': 'I miei gruppi', 'groups.myGroups': 'I tuoi gruppi', 'groups.new': 'Nuovo gruppo', 'groups.create': 'Crea gruppo', 'groups.createFirst': 'Crea il tuo primo gruppo', 'groups.createHint': 'Dai un nome al tuo gruppo per iniziare.', 'groups.namePh': 'Nome del gruppo', 'groups.notLinked': 'Account connesso ma nessun membro collegato (members.user_id) — la creazione del gruppo creerà anche il tuo profilo membro.',
+  'score.title': 'Editor di spartiti', 'score.newScore': '＋ Nuovo spartito', 'score.section': 'Spartiti scritti', 'score.empty': 'Nessuno spartito scritto.', 'score.save': 'Salva', 'score.play': '▶ Riproduci', 'score.stop': '■ Stop', 'score.tempo': 'Tempo (BPM)', 'score.titlePh': 'Titolo dello spartito', 'score.addLane': '＋ Aggiungi traccia', 'score.deleteLane': 'Elimina traccia', 'score.beats': 'battiti', 'score.instrPiano': 'Pianoforte', 'score.instrGuitarClean': 'Chitarra clean', 'score.instrGuitarDrive': 'Chitarra drive', 'score.instrGuitarDisto': 'Chitarra distorsione', 'score.instrBass': 'Basso', 'score.instrDrums': 'Batteria',
   'drawer.footer': 'Backline — gestione della band',
   'settings.title': 'Impostazioni', 'settings.playback': 'RIPRODUZIONE',
   'settings.localDl': 'Scarica i brani in locale',
@@ -403,6 +427,7 @@ const _pl = {
   'drawer.account': 'Konto', 'drawer.notifications': 'Powiadomienia',
   'drawer.settings': 'Ustawienia', 'drawer.logout': 'Wyloguj się',
   'drawer.myGroups': 'Moje grupy', 'groups.title': 'Moje grupy', 'groups.myGroups': 'Twoje grupy', 'groups.new': 'Nowa grupa', 'groups.create': 'Utwórz grupę', 'groups.createFirst': 'Utwórz swoją pierwszą grupę', 'groups.createHint': 'Nadaj nazwę swojej grupie, aby zacząć.', 'groups.namePh': 'Nazwa grupy', 'groups.notLinked': 'Konto zalogowane, ale żaden członek niepowiązany (members.user_id) — utworzenie grupy utworzy też twój profil członka.',
+  'score.title': 'Edytor nut', 'score.newScore': '＋ Nowe nuty', 'score.section': 'Zapisane nuty', 'score.empty': 'Brak zapisanych nut.', 'score.save': 'Zapisz', 'score.play': '▶ Odtwórz', 'score.stop': '■ Stop', 'score.tempo': 'Tempo (BPM)', 'score.titlePh': 'Tytuł nut', 'score.addLane': '＋ Dodaj ścieżkę', 'score.deleteLane': 'Usuń ścieżkę', 'score.beats': 'takty', 'score.instrPiano': 'Pianino', 'score.instrGuitarClean': 'Gitara clean', 'score.instrGuitarDrive': 'Gitara drive', 'score.instrGuitarDisto': 'Gitara przester', 'score.instrBass': 'Bas', 'score.instrDrums': 'Perkusja',
   'drawer.footer': 'Backline — zarządzanie zespołem',
   'settings.title': 'Ustawienia', 'settings.playback': 'ODTWARZANIE',
   'settings.localDl': 'Pobieraj utwory lokalnie',

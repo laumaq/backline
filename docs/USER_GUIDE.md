@@ -68,3 +68,23 @@ audio hors-ligne. Voir `docs/APP_FLUTTER.md`.
 ## Self-host
 
 Guide complet dans `docs/SELF-HOST.md` (Docker, une commande).
+
+## Partitions écrites (éditeur piano-roll) — web & mobile
+
+En plus des partitions fichier (PDF/images), tu peux **écrire et écouter une
+partition** : page `/[groupId]/partitions` (web) → section « Partitions
+écrites », ou écran `/partitions` (mobile) → même section, bouton « ＋ Nouvelle
+partition » → éditeur `/[groupId]/score` (web) / `/score` (mobile).
+
+- Piano-roll : clic = poser/retirer une note (durée choisie : ½, 1, 2 ou 4 temps),
+  glisser = peindre. Plage do2–do6, 16 mesures 4/4.
+- Pistes multi-instruments avec banques de sons : **piano, guitare clean,
+  guitare drive, guitare disto, basse, batterie** (36=kick, 38=snare, 42=hat,
+  46=open hat).
+- Lecture par synthèse PCM hors-ligne (mêmes algorithmes web `src/lib/score.ts`
+  et mobile `core/score_synth.dart`) : rendu identique des deux côtés.
+- Sauvegarde dans la table `scores` (JSON), scopée au groupe actif.
+
+⚠️ Cloud : rejouer `supabase/schema.sql` (crée la table `scores`) puis
+`supabase/tenants.sql` (ajoute `scores` aux policies tenant + group_id),
+puis vérifier avec `./scripts/diff-schema.sh`.

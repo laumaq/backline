@@ -62,7 +62,7 @@ begin
     'comment_types_junction','comment_recipients_junction','setlists','setlist_items',
     'tasks','rehearsals','events','rehearsal_attendees','event_attendees',
     'chat_messages','chat_reads','mix_projects','mix_tracks','mix_clips','mix_automation',
-    'mix_fx','availability_polls','poll_votes','notification_prefs','notifications','partitions']
+    'mix_fx','availability_polls','poll_votes','notification_prefs','notifications','partitions','scores']
   loop
     execute format('alter table %I add column if not exists group_id uuid references groups(id) on delete cascade', t);
   end loop;
@@ -78,7 +78,7 @@ begin
     'comment_types_junction','comment_recipients_junction','setlists','setlist_items',
     'tasks','rehearsals','events','rehearsal_attendees','event_attendees',
     'chat_messages','chat_reads','mix_projects','mix_tracks','mix_clips','mix_automation',
-    'mix_fx','availability_polls','poll_votes','notification_prefs','notifications','partitions']
+    'mix_fx','availability_polls','poll_votes','notification_prefs','notifications','partitions','scores']
   loop
     execute format('update %I set group_id = ''00000000-0000-0000-0000-000000000001'' where group_id is null', t);
   end loop;
@@ -105,7 +105,7 @@ begin
     'comment_types_junction','comment_recipients_junction','setlists','setlist_items',
     'tasks','rehearsals','events','rehearsal_attendees','event_attendees',
     'chat_messages','chat_reads','mix_projects','mix_tracks','mix_clips','mix_automation',
-    'mix_fx','availability_polls','poll_votes','notification_prefs','notifications','partitions','groups']
+    'mix_fx','availability_polls','poll_votes','notification_prefs','notifications','partitions','scores','groups']
   loop
     execute format('drop policy if exists "%s tenant read" on %I', t, t);
     -- isolation stricte : un utilisateur authentifié ne voit que SON groupe
@@ -140,7 +140,7 @@ $$;
 do $$
 declare t text;
 begin
-  foreach t in array array['tracks','comments','setlists','tasks','chat_messages','partitions','rehearsals','events']
+  foreach t in array array['tracks','comments','setlists','tasks','chat_messages','partitions','rehearsals','events','scores']
   loop
     execute format('drop trigger if exists touch_group_%s on %I', t, t);
     execute format('create trigger touch_group_%s after insert or update on %I for each row execute function touch_group()', t, t);
@@ -153,7 +153,7 @@ create index if not exists members_group_idx on members (group_id);
 do $$
 declare t text;
 begin
-  foreach t in array array['tracks','comments','setlists','setlist_items','tasks','chat_messages','notifications','partitions','rehearsals','events']
+  foreach t in array array['tracks','comments','setlists','setlist_items','tasks','chat_messages','notifications','partitions','rehearsals','events','scores']
   loop
     execute format('create index if not exists %I_group_idx on %I (group_id)', t, t);
   end loop;

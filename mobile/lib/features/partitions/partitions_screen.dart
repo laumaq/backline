@@ -17,6 +17,7 @@ import '../../l10n/app_localizations.dart';
 import '../auth/auth_providers.dart';
 import '../tracks/tracks_list_screen.dart';
 import 'partitions_repository.dart';
+import 'scores_repository.dart';
 
 class PartitionsScreen extends ConsumerStatefulWidget {
   const PartitionsScreen({super.key});
@@ -158,6 +159,65 @@ class _PartitionsScreenState extends ConsumerState<PartitionsScreen> {
                 if (v != null) setState(() => _trackFilter = v);
               },
             ),
+          ),
+          // Partitions écrites (éditeur piano-roll)
+          StreamBuilder<List<Score>>(
+            stream: ScoresRepository().watch(),
+            builder: (context, snap) {
+              final scores = snap.data ?? [];
+              return Padding(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Text(l.scoreSection,
+                            style: Theme.of(context).textTheme.titleSmall),
+                        const Spacer(),
+                        TextButton.icon(
+                          onPressed: () => context.push('/score'
+                              '${_trackFilter != 'all' && _trackFilter != 'none' ? '?track=$_trackFilter' : ''}'),
+                          icon: const Icon(Icons.add),
+                          label: Text(l.scoreNewScore),
+                        ),
+                      ],
+                    ),
+                    if (scores.isEmpty)
+                      Text(l.scoreEmpty, style: Theme.of(context).textTheme.bodySmall)
+                    else
+                      SizedBox(
+                        height: 44,
+                        child: ListView.separated(
+                          scrollDirection: Axis.horizontal,
+                          itemCount: scores.length,
+                          separatorBuilder: (_, __) => const SizedBox(width: 8),
+                          itemBuilder: (context, i) {
+                            final sc = scores[i];
+                            return InputChip(
+                              label: Text('🎹 ${sc.title}'),
+                              onPressed: () => context.push('/score?id=${sc.id}'),
+                              onDeleted: () async {
+                                final ok = await showDialog<bool>(
+                                  context: context,
+                                  builder: (c) => AlertDialog(
+                                    title: Text(l.partitionsDeleteConfirm),
+                                    actions: [
+                                      TextButton(onPressed: () => Navigator.pop(c, false), child: Text(l.commonCancel)),
+                                      FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(l.commonDelete)),
+                                    ],
+                                  ),
+                                );
+                                if (ok == true) await ScoresRepository().remove(sc.id);
+                              },
+                            );
+                          },
+                        ),
+                      ),
+                  ],
+                ),
+              );
+            },
           ),
           Expanded(
             child: StreamBuilder<List<Partition>>(

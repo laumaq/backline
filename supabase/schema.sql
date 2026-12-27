@@ -443,3 +443,23 @@ drop policy if exists "mix_fx anon all" on mix_fx;
 create policy "mix_fx anon all" on mix_fx for all to anon using (true) with check (true);
 drop policy if exists "mix_fx auth all" on mix_fx;
 create policy "mix_fx auth all" on mix_fx for all to authenticated using (true) with check (true);
+
+-- ---------------------------------------------------------------------------
+-- Partitions écrites (éditeur piano-roll) : une partition = un document JSON
+-- { version: 1, tempo, lanes: [ { instrument, notes: [ { p, s, d, v } ] } ] }
+-- p = hauteur MIDI, s = départ en temps, d = durée en temps, v = vélocité 0..1.
+-- ---------------------------------------------------------------------------
+create table if not exists scores (
+  id uuid primary key default gen_random_uuid(),
+  track_id uuid references tracks(id) on delete cascade, -- null = sans morceau
+  title text not null,
+  data jsonb not null default '{"version":1,"tempo":120,"lanes":[]}'::jsonb,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists scores_track_idx on scores (track_id);
+alter table scores enable row level security;
+drop policy if exists "scores anon all" on scores;
+create policy "scores anon all" on scores for all to anon using (true) with check (true);
+drop policy if exists "scores auth all" on scores;
+create policy "scores auth all" on scores for all to authenticated using (true) with check (true);

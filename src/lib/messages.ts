@@ -69,6 +69,13 @@ export type Messages = {
     noTracks: string;
     openTracks: string;
   };
+  score: {
+    title: string; newScore: string; open: string; save: string; saved: string;
+    play: string; stop: string; tempo: string; titlePh: string; addLane: string;
+    deleteLane: string; empty: string; duration: string; section: string; beats: string;
+    instrPiano: string; instrGuitarClean: string; instrGuitarDrive: string;
+    instrGuitarDisto: string; instrBass: string; instrDrums: string;
+  };
   metro: {
     title: string;
     bpm: string;

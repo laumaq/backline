@@ -15,6 +15,7 @@ import 'features/edit/edit_screen.dart';
 import 'features/mix/mix_screen.dart';
 import 'features/notifications/notifications_screen.dart';
 import 'features/partitions/partitions_screen.dart';
+import 'features/partitions/score_screen.dart';
 import 'features/metro/metro_screen.dart';
 import 'features/metro/tuner_screen.dart';
 import 'features/planning/planning_screen.dart';
@@ -183,6 +184,16 @@ class App extends StatelessWidget {
           pageBuilder: (context, state) => _page(
             state.pageKey,
             MixScreen(projectId: state.pathParameters['projectId']!),
+          ),
+        ),
+        GoRoute(
+          path: '/score',
+          pageBuilder: (context, state) => _page(
+            state.pageKey,
+            ScoreScreen(
+              scoreId: state.uri.queryParameters['id'],
+              trackId: state.uri.queryParameters['track'],
+            ),
           ),
         ),
         GoRoute(
