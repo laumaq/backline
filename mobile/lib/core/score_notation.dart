@@ -207,3 +207,49 @@ int _max(int a, int b) => a > b ? a : b;
     cursor: Cursor(lane: cursor.lane, measure: measure, beat: beat),
   );
 }
+
+/// Note exacte à une position (mesure, temps, step), ou null.
+ScoreNote? noteAt(ScoreData score, Cursor cursor, int step) {
+  final bpm = beatsPerMeasure(score.timeSig);
+  final s = cursor.measure * bpm + cursor.beat;
+  final p = stepToPitch(step, score.keySig);
+  final lane = score.lanes[cursor.lane];
+  if (lane == null) return null;
+  for (final n in lane.notes) {
+    if ((n.s - s).abs() < 1e-6 && n.p == p) return n;
+  }
+  return null;
+}
+
+ScoreData removeNote(ScoreData score, int lane, double s, int p) {
+  final lanes = score.lanes
+      .map((l) => ScoreLane(instrument: l.instrument, notes: [...l.notes]))
+      .toList();
+  if (lane >= lanes.length) return score;
+  lanes[lane].notes.removeWhere((n) => (n.s - s).abs() < 1e-6 && n.p == p);
+  return ScoreData(
+      tempo: score.tempo, clef: score.clef, keySig: score.keySig, timeSig: score.timeSig, lanes: lanes);
+}
+
+ScoreData updateNote(ScoreData score, int lane, double s, int p, {double? d, String? acc}) {
+  final lanes = score.lanes
+      .map((l) => ScoreLane(instrument: l.instrument, notes: [...l.notes]))
+      .toList();
+  if (lane >= lanes.length) return score;
+  for (final n in lanes[lane].notes) {
+    if ((n.s - s).abs() < 1e-6 && n.p == p) {
+      if (d != null) {
+        lanes[lane].notes[lanes[lane].notes.indexOf(n)] =
+            ScoreNote(p: n.p, s: n.s, d: d, v: n.v, acc: acc ?? n.acc);
+      } else if (acc != null) {
+        lanes[lane].notes[lanes[lane].notes.indexOf(n)] =
+            ScoreNote(p: n.p, s: n.s, d: n.d, v: n.v, acc: acc);
+      }
+    }
+  }
+  return ScoreData(
+      tempo: score.tempo, clef: score.clef, keySig: score.keySig, timeSig: score.timeSig, lanes: lanes);
+}
+
+/// Décalage horizontal des notes dans la toute première mesure.
+const int firstMeasurePad = 44;

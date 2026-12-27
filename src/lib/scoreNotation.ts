@@ -196,3 +196,57 @@ export function insertNoteAt(
   }
   return { score: { ...score, lanes }, cursor: { lane: cursor.lane, measure, beat } };
 }
+
+/** Note exacte à une position (mesure, temps, step), ou null. */
+export function noteAt(
+  score: ScoreData,
+  cursor: Cursor,
+  step: number
+): ScoreNote | null {
+  const bpm = beatsPerMeasure(score.timeSig ?? [4, 4]);
+  const s = cursor.measure * bpm + cursor.beat;
+  const p = stepToPitch(step, score.keySig ?? 0);
+  const lane = score.lanes[cursor.lane];
+  if (!lane) return null;
+  for (const n of lane.notes) {
+    if (Math.abs(n.s - s) < 1e-6 && n.p === p) return n;
+  }
+  return null;
+}
+
+/** Supprime une note identifiée par (lane, s, p). */
+export function removeNote(
+  score: ScoreData,
+  lane: number,
+  s: number,
+  p: number
+): ScoreData {
+  const lanes = score.lanes.map((l) => ({ ...l, notes: [...l.notes] }));
+  const l = lanes[lane];
+  if (!l) return score;
+  l.notes = l.notes.filter((n) => !(Math.abs(n.s - s) < 1e-6 && n.p === p));
+  return { ...score, lanes };
+}
+
+/** Modifie durée/altération d'une note existante. */
+export function updateNote(
+  score: ScoreData,
+  lane: number,
+  s: number,
+  p: number,
+  patch: { d?: number; acc?: Accidental | null }
+): ScoreData {
+  const lanes = score.lanes.map((l) => ({ ...l, notes: [...l.notes] }));
+  const l = lanes[lane];
+  if (!l) return score;
+  for (const n of l.notes) {
+    if (Math.abs(n.s - s) < 1e-6 && n.p === p) {
+      if (patch.d !== undefined) n.d = patch.d;
+      if (patch.acc !== undefined) n.acc = patch.acc ?? undefined;
+    }
+  }
+  return { ...score, lanes };
+}
+
+/** Décalage horizontal des notes dans la toute première mesure (clé+armure+chiffrage). */
+export const FIRST_MEASURE_PAD = 44;

@@ -20,7 +20,8 @@ import {
   type ScoreData,
   type ScoreLane,
 } from "@/lib/score";
-import type { Cursor } from "@/lib/scoreNotation";
+import { removeNote, updateNote, type Cursor } from "@/lib/scoreNotation";
+import type { NoteSelection } from "@/components/ScoreEditor";
 
 const DURATIONS = [
   { d: 4, glyph: "𝅝", label: "ronde" },
@@ -55,6 +56,7 @@ function ScoreInner() {
   const [title, setTitle] = useState("");
   const [score, setScore] = useState<ScoreData>(emptyScore());
   const [cursor, setCursor] = useState<Cursor>({ lane: 0, measure: 0, beat: 0 });
+  const [selected, setSelected] = useState<NoteSelection | null>(null);
   const [lane, setLane] = useState(0);
   const [dur, setDur] = useState(1);
   const [acc, setAcc] = useState<Accidental | null>(null);
@@ -203,15 +205,43 @@ function ScoreInner() {
         </label>
         <span className="text-sm text-zinc-500">{t("score.duration")}</span>
         {DURATIONS.map((d) => (
-          <button key={d.d} onClick={() => setDur(d.d)} className={toolBtn(dur === d.d)} title={d.label}>
+          <button
+            key={d.d}
+            onClick={() => {
+              if (selected) {
+                setScore((sc) => updateNote(sc, selected.lane, selected.s, selected.p, { d: d.d }));
+                setSaved(false);
+              } else setDur(d.d);
+            }}
+            className={toolBtn(dur === d.d)}
+            title={d.label}
+          >
             {d.glyph}
           </button>
         ))}
+        {selected && (
+          <button
+            onClick={() => {
+              setScore((sc) => removeNote(sc, selected.lane, selected.s, selected.p));
+              setSelected(null);
+              setSaved(false);
+            }}
+            className="rounded border border-red-500 px-2 py-1 text-sm text-red-500"
+          >
+            🗑 {t("score.deleteNote")}
+          </button>
+        )}
         <span className="text-sm text-zinc-500 ml-2">♯♭</span>
         {(["sharp", "flat", "natural"] as Accidental[]).map((a) => (
           <button
             key={a}
-            onClick={() => setAcc(acc === a ? null : a)}
+            onClick={() => {
+              const v = acc === a ? null : a;
+              if (selected) {
+                setScore((sc) => updateNote(sc, selected.lane, selected.s, selected.p, { acc: v }));
+                setSaved(false);
+              } else setAcc(v);
+            }}
             className={toolBtn(acc === a)}
           >
             {a === "sharp" ? "♯" : a === "flat" ? "♭" : "♮"}
@@ -302,8 +332,10 @@ function ScoreInner() {
         cursor={{ ...cursor, lane }}
         dur={dur}
         acc={acc}
+        selected={selected}
         onChange={(s) => { setScore(s); setSaved(false); }}
         onCursor={setCursor}
+        onSelect={setSelected}
       />
     </main>
   );

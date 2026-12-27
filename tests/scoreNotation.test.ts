@@ -6,8 +6,11 @@ import {
   insertNoteAt,
   keySigInfo,
   layoutScore,
+  noteAt,
   notationDuration,
+  removeNote,
   stepToPitch,
+  updateNote,
 } from "../src/lib/scoreNotation.ts";
 import { emptyScore, type ScoreData } from "../src/lib/score.ts";
 
@@ -123,4 +126,25 @@ test("insertNoteAt : altération explicite décale la hauteur", () => {
   const r = insertNoteAt(s, { lane: 0, measure: 0, beat: 0 }, 0, 1, "sharp");
   assert.equal(r.score.lanes[0].notes[0].p, 65); // mi4 -> mi#4 = fa4
   assert.equal(r.score.lanes[0].notes[0].acc, "sharp");
+});
+
+test("noteAt / removeNote / updateNote", () => {
+  const s = emptyScore(120);
+  s.lanes.push({ instrument: "piano", notes: [{ p: 64, s: 0, d: 1, v: 1 }] });
+  const cur = { lane: 0, measure: 0, beat: 0 };
+  assert.ok(noteAt(s, cur, 0)); // mi4 au step 0
+  assert.equal(noteAt(s, cur, 2), null);
+  const s2 = updateNote(s, 0, 0, 64, { d: 2, acc: "sharp" });
+  assert.equal(s2.lanes[0].notes[0].d, 2);
+  assert.equal(s2.lanes[0].notes[0].acc, "sharp");
+  const s3 = removeNote(s, 0, 0, 64);
+  assert.equal(s3.lanes[0].notes.length, 0);
+});
+
+test("accord : deux hauteurs au même temps coexistent", () => {
+  const s = emptyScore(120);
+  s.lanes.push({ instrument: "piano", notes: [] });
+  const a = insertNoteAt(s, { lane: 0, measure: 0, beat: 0 }, 0, 1, null);
+  const b = insertNoteAt(a.score, { lane: 0, measure: 0, beat: 0 }, 4, 1, null);
+  assert.equal(b.score.lanes[0].notes.length, 2); // mi4 + si4 = accord
 });

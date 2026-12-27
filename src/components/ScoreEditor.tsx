@@ -8,13 +8,16 @@
 
 import { useCallback, useEffect, useRef } from "react";
 import {
+  FIRST_MEASURE_PAD,
   beatsPerMeasure,
   insertNoteAt,
   layoutScore,
   measureCount,
+  noteAt,
   type Cursor,
 } from "@/lib/scoreNotation";
 import type { Accidental, ScoreData } from "@/lib/score";
+import { stepToPitch } from "@/lib/scoreNotation";
 
 const LINE_GAP = 10;
 const STAFF_H = LINE_GAP * 4;
@@ -31,29 +34,39 @@ function stepY(step: number): number {
   return STAFF_H - step * (LINE_GAP / 2);
 }
 
+export interface NoteSelection {
+  lane: number;
+  s: number;
+  p: number;
+}
+
 export default function ScoreEditor({
   score,
   cursor,
   dur,
   acc,
+  selected,
   width = 760,
   onChange,
   onCursor,
+  onSelect,
 }: {
   score: ScoreData;
   cursor: Cursor;
   dur: number;
   acc: Accidental | null;
+  selected: NoteSelection | null;
   width?: number;
   onChange: (s: ScoreData) => void;
   onCursor: (c: Cursor) => void;
+  onSelect: (sel: NoteSelection | null) => void;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
     const cv = ref.current;
-    if (cv) drawScore(cv, score, cursor, width);
-  }, [score, cursor, width]);
+    if (cv) drawScore(cv, score, cursor, selected, width);
+  }, [score, cursor, selected, width]);
 
   const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const cv = e.currentTarget;
@@ -76,8 +89,8 @@ export default function ScoreEditor({
     const rowH = STAFF_H + 18;
     const row = Math.max(0, Math.floor((y - laneTop) / rowH));
     const rowTop = laneTop + row * rowH;
-    if (y < rowTop || y > rowTop + STAFF_H + 8) return;
-    const step = Math.round((STAFF_H - (y - rowTop)) / (LINE_GAP / 2));
+    // autorise le clic au-dessus/dessous de la portée (lignes supplémentaires)
+    const step = Math.max(-12, Math.min(20, Math.round((STAFF_H - (y - rowTop)) / (LINE_GAP / 2))));
     const bpm = beatsPerMeasure(n.timeSig);
     const sysWidth = width - MARGIN_L - MARGIN_R;
     const perRow = Math.max(1, Math.floor(sysWidth / MEASURE_MIN_W));
@@ -92,6 +105,17 @@ export default function ScoreEditor({
       ((x - MARGIN_L - mi * measureW - 8) / Math.max(20, measureW - 16)) * bpm;
     const beat = Math.max(0, Math.min(bpm, Math.round(beatRaw * 4) / 4));
     const cur: Cursor = { lane, measure, beat };
+    // clic sur une note existante -> sélection (édition), sinon insertion
+    const hit = noteAt(sc, cur, step);
+    if (hit) {
+      onSelect(
+        selected && selected.lane === lane && Math.abs(selected.s - (measure * beatsPerMeasure(n.timeSig)) - beat) < 1e-6 && selected.p === hit.p
+          ? null
+          : { lane, s: measure * beatsPerMeasure(n.timeSig) + beat, p: hit.p }
+      );
+      return;
+    }
+    onSelect(null);
     const r = insertNoteAt(sc, cur, step, d, a);
     onChange(r.score);
     onCursor(r.cursor);
@@ -123,6 +147,7 @@ function drawScore(
   cv: HTMLCanvasElement,
   score: ScoreData,
   cursor: Cursor,
+  selected: NoteSelection | null,
   width: number
 ) {
   const ctx = cv.getContext("2d");
@@ -185,7 +210,7 @@ function drawScore(
           ctx.font = "9px sans-serif";
           ctx.fillText(String(m0 + mi + 1), mx + 3, rowTop - 4);
         }
-        let nx = mx + 8;
+        let nx = mx + 8 + (li === 0 && row === 0 && mi === 0 ? FIRST_MEASURE_PAD : 0);
         for (const note of m.notes) {
           drawNote(ctx, nx, rowTop, note.step, note.acc, note.hollow, note.flags);
           nx += Math.max(16, note.dur * 14);
@@ -206,11 +231,41 @@ function drawScore(
     }
   });
 
+  // note sélectionnée (contour)
+  if (selected) {
+    const bpm2 = beatsPerMeasure(n.timeSig);
+    const measure = Math.floor(selected.s / bpm2);
+    const beat = selected.s - measure * bpm2;
+    const row = Math.floor(measure / perRow);
+    const mi = measure % perRow;
+    const laneNotes = n.lanes[selected.lane]?.measures[measure]?.notes ?? [];
+    const note = laneNotes.find((nn) => {
+      const p = stepToPitch(nn.step, n.keySig);
+      return p === selected.p;
+    });
+    if (note) {
+      const mx = MARGIN_L + mi * measureW;
+      const rowTop = 12 + selected.lane * rows * (STAFF_H + 18) + row * (STAFF_H + 18);
+      let nx = mx + 8 + (selected.lane === 0 && row === 0 && mi === 0 ? FIRST_MEASURE_PAD : 0);
+      for (const nn of laneNotes) {
+        if (nn === note) break;
+        nx += Math.max(16, nn.dur * 14);
+      }
+      void beat;
+      ctx.strokeStyle = "#ff5544";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(nx, rowTop + stepY(note.step), 8, 6.5, -0.35, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.lineWidth = 1;
+    }
+  }
+
   // curseur d'insertion (ligne ambre)
   if (cursor.lane < n.lanes.length) {
     const row = Math.floor(cursor.measure / perRow);
     const mi = cursor.measure % perRow;
-    const cx = MARGIN_L + mi * measureW + 8 + (cursor.beat / bpm) * (measureW - 16);
+    const cx = MARGIN_L + mi * measureW + 8 + (cursor.measure === 0 ? FIRST_MEASURE_PAD : 0) * (mi === 0 ? 1 : 0) + (cursor.beat / bpm) * (measureW - 16);
     const cy = 12 + cursor.lane * rows * (STAFF_H + 18) + row * (STAFF_H + 18);
     ctx.strokeStyle = "#FFB224";
     ctx.lineWidth = 2;

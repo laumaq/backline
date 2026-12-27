@@ -51,6 +51,7 @@ class _ScoreScreenState extends State<ScoreScreen> {
   int _lane = 0;
   double _dur = 1;
   String? _acc;
+  ({int lane, double s, int p})? _sel;
   bool _busy = false;
   String? _error;
   final _player = AudioPlayer();
@@ -158,8 +159,8 @@ class _ScoreScreenState extends State<ScoreScreen> {
     final laneTop = 12 + lane * (staffH + 34);
     final row = math.max(0, ((local.dy - laneTop) / (staffH + 18)).floor());
     final rowTop = laneTop + row * (staffH + 18);
-    if (local.dy < rowTop || local.dy > rowTop + staffH + 8) return;
-    final step = (((staffH - (local.dy - rowTop)) / (lineGap / 2)).round());
+    // autorise le clic au-dessus/dessous de la portée (lignes supplémentaires)
+    final step = (((staffH - (local.dy - rowTop)) / (lineGap / 2)).round()).clamp(-12, 20);
     final bpm = beatsPerMeasure(n.timeSig);
     final sysWidth = width - marginL - marginR;
     final perRow = math.max(1, (sysWidth / measureMinW).floor());
@@ -172,8 +173,21 @@ class _ScoreScreenState extends State<ScoreScreen> {
     final measure = m0 + mi;
     final beatRaw = ((local.dx - marginL - mi * measureW - 8) / math.max(20.0, measureW - 16)) * bpm;
     final beat = math.max(0.0, math.min(bpm, (beatRaw * 4).round() / 4));
-    final r = insertNoteAt(_score, Cursor(lane: lane, measure: measure, beat: beat), step, _dur, _acc);
+    final cur = Cursor(lane: lane, measure: measure, beat: beat);
+    final hit = noteAt(_score, cur, step);
+    final sAbs = measure * beatsPerMeasure(layoutScore(_score).timeSig) + beat;
     setState(() {
+      if (hit != null) {
+        // clic sur une note existante -> sélection (再点一次 = désélection)
+        if (_sel != null && _sel!.lane == lane && (_sel!.s - sAbs).abs() < 1e-6 && _sel!.p == hit.p) {
+          _sel = null;
+        } else {
+          _sel = (lane: lane, s: sAbs, p: hit.p);
+        }
+        return;
+      }
+      _sel = null;
+      final r = insertNoteAt(_score, cur, step, _dur, _acc);
       _score = r.score;
       _cursor = r.cursor;
       _lane = lane;
@@ -227,13 +241,35 @@ class _ScoreScreenState extends State<ScoreScreen> {
                   ChoiceChip(
                     label: Text(durationGlyphs[i], style: const TextStyle(fontSize: 18)),
                     selected: _dur == durations[i],
-                    onSelected: (_) => setState(() => _dur = durations[i]),
+                    onSelected: (_) => setState(() {
+                      if (_sel != null) {
+                        _score = updateNote(_score, _sel!.lane, _sel!.s, _sel!.p, d: durations[i]);
+                      } else {
+                        _dur = durations[i];
+                      }
+                    }),
                   ),
                 for (final a in ['sharp', 'flat', 'natural'])
                   ChoiceChip(
                     label: Text(a == 'sharp' ? '♯' : a == 'flat' ? '♭' : '♮'),
                     selected: _acc == a,
-                    onSelected: (_) => setState(() => _acc = _acc == a ? null : a),
+                    onSelected: (_) => setState(() {
+                      final v = _acc == a ? null : a;
+                      if (_sel != null) {
+                        _score = updateNote(_score, _sel!.lane, _sel!.s, _sel!.p, acc: v);
+                      } else {
+                        _acc = v;
+                      }
+                    }),
+                  ),
+                if (_sel != null)
+                  OutlinedButton.icon(
+                    onPressed: () => setState(() {
+                      _score = removeNote(_score, _sel!.lane, _sel!.s, _sel!.p);
+                      _sel = null;
+                    }),
+                    icon: const Icon(Icons.delete_outline, color: Colors.red),
+                    label: Text(l.scoreDeleteNote),
                   ),
                 ChoiceChip(
                   label: Text(l.scoreAccNone),
@@ -344,7 +380,7 @@ class _ScoreScreenState extends State<ScoreScreen> {
                 child: Listener(
                   onPointerDown: (e) => _onTap(e.localPosition, width),
                   child: CustomPaint(
-                    painter: _StaffPainter(_score, _cursor, width),
+                    painter: _StaffPainter(_score, _cursor, width, _sel),
                     size: Size(width, _staffHeight(width)),
                   ),
                 ),
@@ -367,8 +403,9 @@ class _ScoreScreenState extends State<ScoreScreen> {
 class _StaffPainter extends CustomPainter {
   final ScoreData score;
   final Cursor cursor;
+  final ({int lane, double s, int p})? sel;
   final double width;
-  _StaffPainter(this.score, this.cursor, this.width);
+  _StaffPainter(this.score, this.cursor, this.width, this.sel);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -427,7 +464,7 @@ class _StaffPainter extends CustomPainter {
           canvas.drawLine(Offset(mx, rowTop), Offset(mx, rowTop + staffH), linePaint);
           if (mi == 0) txt('${m0 + mi + 1}', mx + 3, rowTop - 12, 9);
           final m = lane.measures[m0 + mi];
-          var nx = mx + 8;
+          var nx = mx + 8 + (li == 0 && row == 0 && mi == 0 ? firstMeasurePad : 0);
           for (final note in m.notes) {
             _drawNote(canvas, nx, rowTop, note, notePaint, linePaint, txt);
             nx += math.max(16.0, note.dur * 14);
@@ -439,11 +476,38 @@ class _StaffPainter extends CustomPainter {
       }
     }
 
+    // note sélectionnée (contour rouge)
+    final selNote = sel;
+    if (selNote != null) {
+      final bpm2 = beatsPerMeasure(n.timeSig);
+      final measure = (selNote.s / bpm2).floor();
+      final row = measure ~/ perRow;
+      final mi = measure % perRow;
+      final laneNotes = n.lanes[selNote.lane].measures[measure].notes;
+      final matches = laneNotes.where((nn) => stepToPitch(nn.step, n.keySig) == selNote.p).toList();
+      final note = matches.isEmpty ? null : matches.first;
+      if (note != null) {
+        final mx = marginL + mi * measureW;
+        final rowTop = 12 + selNote.lane * rows * (staffH + 18) + row * (staffH + 18);
+        var nx = mx + 8 + (selNote.lane == 0 && row == 0 && mi == 0 ? firstMeasurePad : 0);
+        for (final nn in laneNotes) {
+          if (identical(nn, note)) break;
+          nx += math.max(16.0, nn.dur * 14);
+        }
+        canvas.drawOval(
+            Rect.fromCenter(center: Offset(nx, rowTop + stepY(note.step)), width: 16, height: 13),
+            Paint()
+              ..style = PaintingStyle.stroke
+              ..color = const Color(0xFFFF5544)
+              ..strokeWidth = 2);
+      }
+    }
+
     // curseur
     if (cursor.lane < n.lanes.length) {
       final row = cursor.measure ~/ perRow;
       final mi = cursor.measure % perRow;
-      final cx = marginL + mi * measureW + 8 + (cursor.beat / bpm) * (measureW - 16);
+      final cx = marginL + mi * measureW + 8 + (cursor.measure == 0 && mi == 0 ? firstMeasurePad : 0) + (cursor.beat / bpm) * (measureW - 16);
       final cy = 12 + cursor.lane * rows * (staffH + 18) + row * (staffH + 18);
       canvas.drawLine(Offset(cx, cy - 6), Offset(cx, cy + staffH + 6), Paint()..color = AppColors.primary..strokeWidth = 2);
     }
@@ -488,5 +552,5 @@ class _StaffPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _StaffPainter old) => old.score != score || old.cursor != cursor;
+  bool shouldRepaint(covariant _StaffPainter old) => old.score != score || old.cursor != cursor || old.sel != sel;
 }

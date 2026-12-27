@@ -134,6 +134,20 @@ void notationTests() {
       expect(n.lanes[0].measures[1].notes[0].acc, isNull);
     });
 
+    test('noteAt / removeNote / updateNote + accord', () {
+      var sc = ScoreData(lanes: [ScoreLane(instrument: 'piano', notes: [const ScoreNote(p: 64, s: 0, d: 1, v: 1)])]);
+      const cur = Cursor(lane: 0, measure: 0, beat: 0);
+      expect(noteAt(sc, cur, 0)?.p, 64);
+      expect(noteAt(sc, cur, 2), isNull);
+      final s2 = updateNote(sc, 0, 0, 64, d: 2, acc: 'sharp');
+      expect(s2.lanes[0].notes[0].d, 2);
+      expect(s2.lanes[0].notes[0].acc, 'sharp');
+      expect(removeNote(sc, 0, 0, 64).lanes[0].notes.length, 0);
+      final a = insertNoteAt(ScoreData(lanes: [ScoreLane(instrument: 'piano')]), const Cursor(lane: 0, measure: 0, beat: 0), 0, 1, null);
+      final b = insertNoteAt(a.score, const Cursor(lane: 0, measure: 0, beat: 0), 4, 1, null);
+      expect(b.score.lanes[0].notes.length, 2); // accord
+    });
+
     test('layoutScore : 6/8 = 3 temps par mesure', () {
       final sc = ScoreData(tempo: 120, timeSig: [6, 8], lanes: [
         ScoreLane(instrument: 'piano', notes: [
