@@ -1,12 +1,16 @@
 // ---------------------------------------------------------------------------
-// Éditeur de partition sur la portée (pas de piano-roll) : clic sur la portée
-// = poser/retirer une note à cette hauteur et cette position ; le curseur
-// avance de la durée choisie. Mise en page : src/lib/scoreNotation.ts.
+// Éditeur de partition sur la portée : notation classique éditable.
+// - notes positionnées proportionnellement au temps dans la mesure
+//   (les accords s'alignent verticalement)
+// - repos, notes pointées, beams (marges) pour croches/double-croches
+// - portée percussion (1 ligne, têtes en x) pour la batterie
+// - sélection de note (clic), curseur d'insertion, playhead, zoom
+// Mise en page : src/lib/scoreNotation.ts (miroir Dart côté mobile).
 // ---------------------------------------------------------------------------
 
 "use client";
 
-import { useCallback, useEffect, useRef } from "react";
+import { useEffect, useRef } from "react";
 import {
   FIRST_MEASURE_PAD,
   beatsPerMeasure,
@@ -14,16 +18,17 @@ import {
   layoutScore,
   measureCount,
   noteAt,
+  stepToPitch,
   type Cursor,
 } from "@/lib/scoreNotation";
 import type { Accidental, ScoreData } from "@/lib/score";
-import { stepToPitch } from "@/lib/scoreNotation";
 
 const LINE_GAP = 10;
 const STAFF_H = LINE_GAP * 4;
 const MARGIN_L = 46;
 const MARGIN_R = 12;
 const MEASURE_MIN_W = 90;
+const PAD_X = 8;
 
 const SHARP_POS_TREBLE = [8, 5, 9, 6, 3, 7, 4];
 const FLAT_POS_TREBLE = [4, 7, 3, 6, 2, 5, 1];
@@ -45,7 +50,12 @@ export default function ScoreEditor({
   cursor,
   dur,
   acc,
+  rest,
+  dot,
+  erase,
   selected,
+  playhead,
+  zoom = 1,
   width = 760,
   onChange,
   onCursor,
@@ -55,7 +65,12 @@ export default function ScoreEditor({
   cursor: Cursor;
   dur: number;
   acc: Accidental | null;
+  rest: boolean;
+  dot: boolean;
+  erase: boolean;
   selected: NoteSelection | null;
+  playhead: number | null; // position absolue en temps, ou null
+  zoom?: number;
   width?: number;
   onChange: (s: ScoreData) => void;
   onCursor: (c: Cursor) => void;
@@ -65,21 +80,15 @@ export default function ScoreEditor({
 
   useEffect(() => {
     const cv = ref.current;
-    if (cv) drawScore(cv, score, cursor, selected, width);
-  }, [score, cursor, selected, width]);
+    if (cv) drawScore(cv, score, cursor, selected, playhead, width, zoom);
+  }, [score, cursor, selected, playhead, width, zoom]);
 
   const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const cv = e.currentTarget;
     const rect = cv.getBoundingClientRect();
-    const sx = cv.width / rect.width;
-    const sy = cv.height / rect.height;
-    const x = (e.clientX - rect.left) * sx;
-    const y = (e.clientY - rect.top) * sy;
-    const sc = score;
-    const d = dur;
-    const a = acc;
-    const n = layoutScore(sc);
-    const treble = n.clef === "treble";
+    const x = ((e.clientX - rect.left) * (cv.width / rect.width)) / zoom;
+    const y = ((e.clientY - rect.top) * (cv.height / rect.height)) / zoom;
+    const n = layoutScore(score);
     const lanes = n.lanes.length;
     const lane = Math.min(
       Math.max(0, Math.floor((y - 12) / (STAFF_H + 34))),
@@ -89,37 +98,40 @@ export default function ScoreEditor({
     const rowH = STAFF_H + 18;
     const row = Math.max(0, Math.floor((y - laneTop) / rowH));
     const rowTop = laneTop + row * rowH;
-    // autorise le clic au-dessus/dessous de la portée (lignes supplémentaires)
     const step = Math.max(-12, Math.min(20, Math.round((STAFF_H - (y - rowTop)) / (LINE_GAP / 2))));
     const bpm = beatsPerMeasure(n.timeSig);
     const sysWidth = width - MARGIN_L - MARGIN_R;
     const perRow = Math.max(1, Math.floor(sysWidth / MEASURE_MIN_W));
     const measureW = sysWidth / perRow;
-    const measures = measureCount(sc);
-    const rows = Math.ceil(measures / perRow);
+    const measures = measureCount(score);
+    const rows = Math.max(1, Math.ceil(measures / perRow));
     if (row >= rows) return;
     const m0 = row * perRow;
     const mi = Math.max(0, Math.min(perRow - 1, Math.floor((x - MARGIN_L) / measureW)));
     const measure = m0 + mi;
     const beatRaw =
-      ((x - MARGIN_L - mi * measureW - 8) / Math.max(20, measureW - 16)) * bpm;
+      ((x - MARGIN_L - mi * measureW - PAD_X) / Math.max(20, measureW - 2 * PAD_X)) * bpm;
     const beat = Math.max(0, Math.min(bpm, Math.round(beatRaw * 4) / 4));
     const cur: Cursor = { lane, measure, beat };
-    // clic sur une note existante -> sélection (édition), sinon insertion
-    const hit = noteAt(sc, cur, step);
+    const hit = noteAt(score, cur, step);
+    if (erase && hit) {
+      onSelect(null);
+      onChange(removeAt(score, cur, step));
+      return;
+    }
     if (hit) {
+      const sAbs = measure * bpm + beat;
       onSelect(
-        selected && selected.lane === lane && Math.abs(selected.s - (measure * beatsPerMeasure(n.timeSig)) - beat) < 1e-6 && selected.p === hit.p
+        selected && selected.lane === lane && Math.abs(selected.s - sAbs) < 1e-6 && selected.p === hit.p
           ? null
-          : { lane, s: measure * beatsPerMeasure(n.timeSig) + beat, p: hit.p }
+          : { lane, s: sAbs, p: hit.p }
       );
       return;
     }
     onSelect(null);
-    const r = insertNoteAt(sc, cur, step, d, a);
+    const r = insertNoteAt(score, cur, step, dur, rest ? null : acc, { rest, dot });
     onChange(r.score);
     onCursor(r.cursor);
-    void treble;
   };
 
   const n = layoutScore(score);
@@ -127,15 +139,15 @@ export default function ScoreEditor({
   const sysWidth = width - MARGIN_L - MARGIN_R;
   const perRow = Math.max(1, Math.floor(sysWidth / MEASURE_MIN_W));
   const rowsPerLane = Math.max(1, Math.ceil(measures / perRow));
-  const height =
-    Math.max(1, n.lanes.length) * rowsPerLane * (STAFF_H + 18) + 24;
+  const height = Math.max(1, n.lanes.length) * rowsPerLane * (STAFF_H + 18) + 24;
 
   return (
-    <div className="overflow-x-auto rounded-lg border dark:border-zinc-800 bg-[#161310]">
+    <div className="overflow-auto rounded-lg border dark:border-zinc-800 bg-[#161310]">
       <canvas
         ref={ref}
-        width={width}
-        height={height}
+        width={width * zoom}
+        height={height * zoom}
+        style={{ width: width * zoom, height: height * zoom }}
         className="block touch-none cursor-crosshair"
         onPointerDown={onPointerDown}
       />
@@ -143,12 +155,25 @@ export default function ScoreEditor({
   );
 }
 
+function removeAt(score: ScoreData, cur: Cursor, step: number): ScoreData {
+  const bpm = beatsPerMeasure(score.timeSig ?? [4, 4]);
+  const s = cur.measure * bpm + cur.beat;
+  const p = stepToPitch(step, score.keySig ?? 0);
+  const lanes = score.lanes.map((l) => ({ ...l, notes: [...l.notes] }));
+  const lane = lanes[cur.lane];
+  if (!lane) return score;
+  lane.notes = lane.notes.filter((n) => !(Math.abs(n.s - s) < 1e-6 && n.p === p));
+  return { ...score, lanes };
+}
+
 function drawScore(
   cv: HTMLCanvasElement,
   score: ScoreData,
   cursor: Cursor,
   selected: NoteSelection | null,
-  width: number
+  playhead: number | null,
+  width: number,
+  zoom: number
 ) {
   const ctx = cv.getContext("2d");
   if (!ctx) return;
@@ -158,8 +183,8 @@ function drawScore(
   const perRow = Math.max(1, Math.floor(sysWidth / MEASURE_MIN_W));
   const measureW = sysWidth / perRow;
   const rows = Math.max(1, Math.ceil(measures / perRow));
-  cv.height = Math.max(1, n.lanes.length) * rows * (STAFF_H + 18) + 24;
-  ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.setTransform(zoom, 0, 0, zoom, 0, 0);
+  ctx.clearRect(0, 0, width, cv.height / zoom);
   ctx.strokeStyle = "#cfc6b8";
   ctx.fillStyle = "#cfc6b8";
   ctx.lineWidth = 1;
@@ -179,27 +204,33 @@ function drawScore(
       const rowMeasures = lane.measures.slice(m0, m0 + perRow);
       if (rowMeasures.length === 0) continue;
       const x0 = MARGIN_L;
-      for (let l = 0; l < 5; l++) {
+      const staffLines = lane.percu ? [LINE_GAP * 2] : [0, 1, 2, 3, 4];
+      for (const l of staffLines) {
         ctx.beginPath();
         ctx.moveTo(x0, rowTop + l * LINE_GAP + 0.5);
         ctx.lineTo(x0 + rowMeasures.length * measureW, rowTop + l * LINE_GAP + 0.5);
         ctx.stroke();
       }
-      // clé
-      ctx.font = `${STAFF_H + 6}px serif`;
-      ctx.fillText(treble ? "𝄞" : "𝄢", x0 - 34, rowTop + STAFF_H + 4);
-      // armure
-      ctx.font = "16px serif";
-      for (let i = 0; i < accCount; i++) {
-        ctx.fillText(accGlyph, x0 - 26 + i * 11, rowTop + stepY(accPos[i]) + 5);
+      if (!lane.percu) {
+        ctx.font = `${STAFF_H + 6}px serif`;
+        ctx.fillText(treble ? "𝄞" : "𝄢", x0 - 34, rowTop + STAFF_H + 4);
+        ctx.font = "16px serif";
+        for (let i = 0; i < accCount; i++) {
+          ctx.fillText(accGlyph, x0 - 26 + i * 11, rowTop + stepY(accPos[i]) + 5);
+        }
+        if (li === 0 && row === 0) {
+          ctx.font = "bold 16px serif";
+          ctx.fillText(String(n.timeSig[0]), x0 + 26, rowTop + LINE_GAP * 1.6);
+          ctx.fillText(String(n.timeSig[1]), x0 + 26, rowTop + LINE_GAP * 3.4);
+        }
+      } else {
+        // clé percussion : rectangle + 2 barres
+        ctx.strokeRect(x0 - 33, rowTop + LINE_GAP * 1.4, 8, LINE_GAP * 1.2);
+        ctx.beginPath();
+        ctx.moveTo(x0 - 28, rowTop + LINE_GAP * 1.2);
+        ctx.lineTo(x0 - 28, rowTop + LINE_GAP * 2.8);
+        ctx.stroke();
       }
-      // chiffrage (1ère mesure du 1er système)
-      if (li === 0 && row === 0) {
-        ctx.font = "bold 16px serif";
-        ctx.fillText(String(n.timeSig[0]), x0 + 26, rowTop + LINE_GAP * 1.6);
-        ctx.fillText(String(n.timeSig[1]), x0 + 26, rowTop + LINE_GAP * 3.4);
-      }
-      // mesures
       rowMeasures.forEach((m, mi) => {
         const mx = x0 + mi * measureW;
         ctx.beginPath();
@@ -210,13 +241,18 @@ function drawScore(
           ctx.font = "9px sans-serif";
           ctx.fillText(String(m0 + mi + 1), mx + 3, rowTop - 4);
         }
-        let nx = mx + 8 + (li === 0 && row === 0 && mi === 0 ? FIRST_MEASURE_PAD : 0);
-        for (const note of m.notes) {
-          drawNote(ctx, nx, rowTop, note.step, note.acc, note.hollow, note.flags);
-          nx += Math.max(16, note.dur * 14);
+        const pad = mi === 0 && li === 0 && row === 0 ? FIRST_MEASURE_PAD : PAD_X;
+        // notes positionnées proportionnellement au temps dans la mesure
+        const positions = m.notes.map((note) => ({
+          note,
+          x: mx + pad + (note.beat / m.beats) * (measureW - pad - PAD_X),
+        }));
+        const beamed = beamedSet(positions);
+        for (const { note, x } of positions) {
+          drawNote(ctx, x, rowTop, note, lane.percu, beamed.has(note));
         }
+        drawBeams(ctx, positions, rowTop, m.beats);
       });
-      // barre finale de rangée
       const xEnd = x0 + rowMeasures.length * measureW;
       ctx.beginPath();
       ctx.moveTo(xEnd - 4.5, rowTop);
@@ -231,33 +267,27 @@ function drawScore(
     }
   });
 
-  // note sélectionnée (contour)
+  // note sélectionnée (contour rouge)
   if (selected) {
-    const bpm2 = beatsPerMeasure(n.timeSig);
-    const measure = Math.floor(selected.s / bpm2);
-    const beat = selected.s - measure * bpm2;
+    const measure = Math.floor(selected.s / bpm);
     const row = Math.floor(measure / perRow);
     const mi = measure % perRow;
-    const laneNotes = n.lanes[selected.lane]?.measures[measure]?.notes ?? [];
-    const note = laneNotes.find((nn) => {
-      const p = stepToPitch(nn.step, n.keySig);
-      return p === selected.p;
-    });
-    if (note) {
-      const mx = MARGIN_L + mi * measureW;
-      const rowTop = 12 + selected.lane * rows * (STAFF_H + 18) + row * (STAFF_H + 18);
-      let nx = mx + 8 + (selected.lane === 0 && row === 0 && mi === 0 ? FIRST_MEASURE_PAD : 0);
-      for (const nn of laneNotes) {
-        if (nn === note) break;
-        nx += Math.max(16, nn.dur * 14);
+    const lane = n.lanes[selected.lane];
+    if (lane) {
+      const notes = lane.measures[measure]?.notes ?? [];
+      const note = notes.find((nn) => stepToPitch(nn.step, n.keySig) === selected.p && !nn.rest);
+      if (note) {
+        const mx = MARGIN_L + mi * measureW;
+        const rowTop = 12 + selected.lane * rows * (STAFF_H + 18) + row * (STAFF_H + 18);
+        const pad = mi === 0 && selected.lane === 0 && row === 0 ? FIRST_MEASURE_PAD : PAD_X;
+        const x = mx + pad + (note.beat / bpm) * (measureW - pad - PAD_X);
+        ctx.strokeStyle = "#ff5544";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(x, rowTop + stepY(note.step), 8, 6.5, -0.35, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.lineWidth = 1;
       }
-      void beat;
-      ctx.strokeStyle = "#ff5544";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.ellipse(nx, rowTop + stepY(note.step), 8, 6.5, -0.35, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.lineWidth = 1;
     }
   }
 
@@ -265,7 +295,8 @@ function drawScore(
   if (cursor.lane < n.lanes.length) {
     const row = Math.floor(cursor.measure / perRow);
     const mi = cursor.measure % perRow;
-    const cx = MARGIN_L + mi * measureW + 8 + (cursor.measure === 0 ? FIRST_MEASURE_PAD : 0) * (mi === 0 ? 1 : 0) + (cursor.beat / bpm) * (measureW - 16);
+    const pad = cursor.measure === 0 && mi === 0 ? FIRST_MEASURE_PAD : PAD_X;
+    const cx = MARGIN_L + mi * measureW + pad + (cursor.beat / bpm) * (measureW - pad - PAD_X);
     const cy = 12 + cursor.lane * rows * (STAFF_H + 18) + row * (STAFF_H + 18);
     ctx.strokeStyle = "#FFB224";
     ctx.lineWidth = 2;
@@ -275,50 +306,150 @@ function drawScore(
     ctx.stroke();
     ctx.lineWidth = 1;
   }
+
+  // playhead (lecture)
+  if (playhead != null) {
+    const measure = Math.floor(playhead / bpm);
+    const beat = playhead - measure * bpm;
+    const row = Math.floor(measure / perRow);
+    const mi = measure % perRow;
+    const pad = measure === 0 && mi === 0 ? FIRST_MEASURE_PAD : PAD_X;
+    const cx = MARGIN_L + mi * measureW + pad + (beat / bpm) * (measureW - pad - PAD_X);
+    for (let li = 0; li < n.lanes.length; li++) {
+      const cy = 12 + li * rows * (STAFF_H + 18) + row * (STAFF_H + 18);
+      ctx.strokeStyle = "rgba(255,178,36,0.55)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - 6);
+      ctx.lineTo(cx, cy + STAFF_H + 6);
+      ctx.stroke();
+    }
+    ctx.lineWidth = 1;
+  }
+}
+
+/** Ensemble des notes dont le crochet est remplacé par une barre (beam). */
+function beamedSet(
+  positions: { note: import("@/lib/scoreNotation").NotationNote; x: number }[]
+): Set<import("@/lib/scoreNotation").NotationNote> {
+  const flagged = positions.filter((p) => !p.note.rest && p.note.flags >= 1);
+  const out = new Set<import("@/lib/scoreNotation").NotationNote>();
+  for (const up of [true, false]) {
+    const group = flagged.filter((p) => (p.note.step < 4) === up);
+    if (group.length >= 2) group.forEach((p) => out.add(p.note));
+  }
+  return out;
+}
+
+/** Barres (beams) entre croches/double-croches consécutives d'une mesure. */
+function drawBeams(
+  ctx: CanvasRenderingContext2D,
+  positions: { note: import("@/lib/scoreNotation").NotationNote; x: number }[],
+  rowTop: number,
+  _beats: number
+) {
+  const flagged = positions.filter((p) => !p.note.rest && p.note.flags >= 1);
+  if (flagged.length < 2) return;
+  // groupe par direction de hampe (step < 4 -> up)
+  const up = flagged.filter((p) => p.note.step < 4);
+  const down = flagged.filter((p) => p.note.step >= 4);
+  for (const group of [up, down]) {
+    if (group.length < 2) continue;
+    const isUp = group === up;
+    const stemX = (p: { x: number }) => (isUp ? p.x + 4.4 : p.x - 4.4);
+    const stemY = (p: { note: import("@/lib/scoreNotation").NotationNote }) =>
+      rowTop + stepY(p.note.step) + (isUp ? -1 - LINE_GAP * 3.5 : 1 + LINE_GAP * 3.5);
+    const x1 = stemX(group[0]);
+    const x2 = stemX(group[group.length - 1]);
+    const y1 = stemY(group[0]);
+    const y2 = stemY(group[group.length - 1]);
+    ctx.strokeStyle = "#cfc6b8";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+    // 2e barre pour les double-croches
+    const has16 = group.some((p) => p.note.flags >= 2);
+    if (has16) {
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1 + (isUp ? 6 : -6));
+      ctx.lineTo(x2, y2 + (isUp ? 6 : -6));
+      ctx.stroke();
+    }
+    ctx.lineWidth = 1;
+  }
 }
 
 function drawNote(
   ctx: CanvasRenderingContext2D,
   x: number,
   rowTop: number,
-  step: number,
-  acc: "sharp" | "flat" | "natural" | null,
-  hollow: boolean,
-  flags: number
+  note: import("@/lib/scoreNotation").NotationNote,
+  percu: boolean,
+  beamed: boolean
 ) {
-  const y = rowTop + stepY(step);
-  if (acc) {
+  const y = rowTop + stepY(note.step);
+  if (note.rest) {
+    drawRest(ctx, x, rowTop, note.dur);
+    return;
+  }
+  if (note.acc) {
     ctx.font = "14px serif";
     ctx.fillStyle = "#cfc6b8";
-    ctx.fillText(acc === "sharp" ? "♯" : acc === "flat" ? "♭" : "♮", x - 10, y + 4);
+    ctx.fillText(note.acc === "sharp" ? "♯" : note.acc === "flat" ? "♭" : "♮", x - 10, y + 4);
   }
-  ctx.strokeStyle = "#cfc6b8";
-  for (let s = -2; s >= step; s -= 2) {
-    ctx.beginPath();
-    ctx.moveTo(x - 7, rowTop + stepY(s));
-    ctx.lineTo(x + 7, rowTop + stepY(s));
-    ctx.stroke();
-  }
-  for (let s = 10; s <= step; s += 2) {
-    ctx.beginPath();
-    ctx.moveTo(x - 7, rowTop + stepY(s));
-    ctx.lineTo(x + 7, rowTop + stepY(s));
-    ctx.stroke();
-  }
-  ctx.beginPath();
-  ctx.ellipse(x, y, 4.6, 3.4, -0.35, 0, Math.PI * 2);
-  if (hollow) {
-    ctx.fillStyle = "#161310";
-    ctx.fill();
+  if (!percu) {
     ctx.strokeStyle = "#cfc6b8";
+    for (let s = -2; s >= note.step; s -= 2) {
+      ctx.beginPath();
+      ctx.moveTo(x - 7, rowTop + stepY(s));
+      ctx.lineTo(x + 7, rowTop + stepY(s));
+      ctx.stroke();
+    }
+    for (let s = 10; s <= note.step; s += 2) {
+      ctx.beginPath();
+      ctx.moveTo(x - 7, rowTop + stepY(s));
+      ctx.lineTo(x + 7, rowTop + stepY(s));
+      ctx.stroke();
+    }
+  }
+  // tête de note (ellipse normale, ou croix en percussion)
+  if (percu) {
+    ctx.strokeStyle = "#FFB224";
     ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(x - 4.5, y - 3.5);
+    ctx.lineTo(x + 4.5, y + 3.5);
+    ctx.moveTo(x + 4.5, y - 3.5);
+    ctx.lineTo(x - 4.5, y + 3.5);
     ctx.stroke();
     ctx.lineWidth = 1;
   } else {
+    ctx.beginPath();
+    ctx.ellipse(x, y, 4.6, 3.4, -0.35, 0, Math.PI * 2);
+    if (note.hollow) {
+      ctx.fillStyle = "#161310";
+      ctx.fill();
+      ctx.strokeStyle = "#cfc6b8";
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      ctx.lineWidth = 1;
+    } else {
+      ctx.fillStyle = "#FFB224";
+      ctx.fill();
+    }
+  }
+  // point (note pointée)
+  if (note.dot) {
+    ctx.beginPath();
+    ctx.arc(x + 8, y, 1.6, 0, Math.PI * 2);
     ctx.fillStyle = "#FFB224";
     ctx.fill();
   }
-  const up = step < 4;
+  // hampe
+  const up = note.step < 4;
   ctx.strokeStyle = "#cfc6b8";
   ctx.beginPath();
   if (up) {
@@ -329,19 +460,58 @@ function drawNote(
     ctx.lineTo(x - 4.4, y + LINE_GAP * 3.5);
   }
   ctx.stroke();
-  ctx.fillStyle = "#cfc6b8";
-  for (let f = 0; f < flags; f++) {
-    const fy = up ? y - LINE_GAP * 3.5 + f * 6 : y + LINE_GAP * 3.5 - f * 6;
-    ctx.beginPath();
-    if (up) {
-      ctx.moveTo(x + 4.4, fy);
-      ctx.quadraticCurveTo(x + 12, fy + 3, x + 8, fy + 9);
-      ctx.quadraticCurveTo(x + 6, fy + 5, x + 4.4, fy + 2);
-    } else {
-      ctx.moveTo(x - 4.4, fy);
-      ctx.quadraticCurveTo(x - 12, fy - 3, x - 8, fy - 9);
-      ctx.quadraticCurveTo(x - 6, fy - 5, x - 4.4, fy - 2);
+  // crochet individuel seulement si la note n'est pas beamée
+  if (!beamed && note.flags > 0) {
+    ctx.fillStyle = "#cfc6b8";
+    for (let f = 0; f < note.flags; f++) {
+      const fy = up ? y - LINE_GAP * 3.5 + f * 6 : y + LINE_GAP * 3.5 - f * 6;
+      ctx.beginPath();
+      if (up) {
+        ctx.moveTo(x + 4.4, fy);
+        ctx.quadraticCurveTo(x + 12, fy + 3, x + 8, fy + 9);
+        ctx.quadraticCurveTo(x + 6, fy + 5, x + 4.4, fy + 2);
+      } else {
+        ctx.moveTo(x - 4.4, fy);
+        ctx.quadraticCurveTo(x - 12, fy - 3, x - 8, fy - 9);
+        ctx.quadraticCurveTo(x - 6, fy - 5, x - 4.4, fy - 2);
+      }
+      ctx.fill();
     }
+  }
+}
+
+/** Silences : formes simplifiées selon la durée. */
+function drawRest(ctx: CanvasRenderingContext2D, x: number, rowTop: number, dur: number) {
+  ctx.fillStyle = "#cfc6b8";
+  ctx.strokeStyle = "#cfc6b8";
+  if (dur >= 4) {
+    // ronde : rectangle sous la 2e ligne (step 6)
+    ctx.fillRect(x - 5, rowTop + stepY(6) + 1, 10, 4);
+  } else if (dur >= 2) {
+    // blanche : rectangle sur la 3e ligne (step 4)
+    ctx.fillRect(x - 5, rowTop + stepY(4) - 4, 10, 4);
+  } else if (dur >= 0.5) {
+    // croche : zigzag
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(x + 2, rowTop + stepY(10));
+    ctx.lineTo(x - 3, rowTop + stepY(7));
+    ctx.lineTo(x + 4, rowTop + stepY(4));
+    ctx.lineTo(x - 2, rowTop + stepY(1));
+    ctx.stroke();
+    ctx.lineWidth = 1;
+  } else {
+    // double croche : double barre oblique + point
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(x - 3, rowTop + stepY(9));
+    ctx.lineTo(x + 3, rowTop + stepY(5));
+    ctx.moveTo(x - 3, rowTop + stepY(5));
+    ctx.lineTo(x + 3, rowTop + stepY(1));
+    ctx.stroke();
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(x + 5, rowTop + stepY(7), 1.5, 0, Math.PI * 2);
     ctx.fill();
   }
 }

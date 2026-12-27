@@ -57,6 +57,13 @@ function ScoreInner() {
   const [score, setScore] = useState<ScoreData>(emptyScore());
   const [cursor, setCursor] = useState<Cursor>({ lane: 0, measure: 0, beat: 0 });
   const [selected, setSelected] = useState<NoteSelection | null>(null);
+  const [rest, setRest] = useState(false);
+  const [dot, setDot] = useState(false);
+  const [erase, setErase] = useState(false);
+  const [zoom, setZoom] = useState(1);
+  const [playhead, setPlayhead] = useState<number | null>(null);
+  const [undoStack, setUndoStack] = useState<ScoreData[]>([]);
+  const [redoStack, setRedoStack] = useState<ScoreData[]>([]);
   const [lane, setLane] = useState(0);
   const [dur, setDur] = useState(1);
   const [acc, setAcc] = useState<Accidental | null>(null);
@@ -84,6 +91,34 @@ function ScoreInner() {
       });
   }, [scoreId]);
 
+  /** Applique un nouveau score en poussant l'ancien dans l'undo. */
+  const commit = (next: ScoreData) => {
+    setUndoStack((u) => [...u.slice(-49), score]);
+    setRedoStack([]);
+    setScore(next);
+    setSaved(false);
+  };
+  const undo = () => {
+    setUndoStack((u) => {
+      if (u.length === 0) return u;
+      const prev = u[u.length - 1];
+      setRedoStack((r) => [...r, score]);
+      setScore(prev);
+      setSaved(false);
+      return u.slice(0, -1);
+    });
+  };
+  const redo = () => {
+    setRedoStack((r) => {
+      if (r.length === 0) return r;
+      const next = r[r.length - 1];
+      setUndoStack((u) => [...u, score]);
+      setScore(next);
+      setSaved(false);
+      return r.slice(0, -1);
+    });
+  };
+
   const instrLabel = (i: Instrument) =>
     t(
       `score.instr${i[0].toUpperCase()}${i
@@ -96,8 +131,11 @@ function ScoreInner() {
     audioRef.current?.ctx.close();
     audioRef.current = null;
     setPlaying(false);
+    setPlayhead(null);
+    if (rafRef.current) cancelAnimationFrame(rafRef.current);
   }, []);
 
+  const rafRef = useRef<number | null>(null);
   const play = () => {
     stop();
     const pcm = renderScore(score);
@@ -107,10 +145,21 @@ function ScoreInner() {
     const src = ctx.createBufferSource();
     src.buffer = buf;
     src.connect(ctx.destination);
-    src.onended = () => setPlaying(false);
+    const t0 = ctx.currentTime;
+    const beatSec = 60 / score.tempo;
+    src.onended = () => {
+      setPlaying(false);
+      setPlayhead(null);
+      if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    };
     src.start();
     audioRef.current = { ctx, src };
     setPlaying(true);
+    const tick = () => {
+      setPlayhead((ctx.currentTime - t0) / beatSec);
+      rafRef.current = requestAnimationFrame(tick);
+    };
+    tick();
   };
 
   const save = async () => {
@@ -129,6 +178,54 @@ function ScoreInner() {
       setSaved(true);
     }
   };
+
+  // raccourcis clavier
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        if (e.shiftKey) redo(); else undo();
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") {
+        e.preventDefault();
+        redo();
+        return;
+      }
+      if (e.key === " ") {
+        e.preventDefault();
+        if (playing) stop(); else play();
+      } else if (e.key >= "1" && e.key <= "5") {
+        setDur([4, 2, 1, 0.5, 0.25][Number(e.key) - 1]);
+      } else if (e.key === "#") setAcc(acc === "sharp" ? null : "sharp");
+      else if (e.key === "b") setAcc(acc === "flat" ? null : "flat");
+      else if (e.key === "n") setAcc(acc === "natural" ? null : "natural");
+      else if (e.key === "r") setRest((v) => !v);
+      else if (e.key === ".") setDot((v) => !v);
+      else if (e.key === "e") setErase((v) => !v);
+      else if (e.key === "Backspace" || e.key === "Delete") {
+        if (selected) {
+          commit(removeNote(score, selected.lane, selected.s, selected.p));
+          setSelected(null);
+        }
+      } else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+        const d = e.key === "ArrowRight" ? 0.25 : -0.25;
+        setCursor((c) => {
+          const bpm = 4 / (score.timeSig?.[1] ?? 4) * (score.timeSig?.[0] ?? 4);
+          let beat = c.beat + d;
+          let measure = c.measure;
+          while (beat < 0) { beat += bpm; measure -= 1; }
+          while (beat >= bpm) { beat -= bpm; measure += 1; }
+          return { ...c, measure: Math.max(0, measure), beat };
+        });
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
 
   const addLane = () => {
     setScore((sc) => {
@@ -209,8 +306,7 @@ function ScoreInner() {
             key={d.d}
             onClick={() => {
               if (selected) {
-                setScore((sc) => updateNote(sc, selected.lane, selected.s, selected.p, { d: d.d }));
-                setSaved(false);
+                commit(updateNote(score, selected.lane, selected.s, selected.p, { d: d.d }));
               } else setDur(d.d);
             }}
             className={toolBtn(dur === d.d)}
@@ -222,9 +318,8 @@ function ScoreInner() {
         {selected && (
           <button
             onClick={() => {
-              setScore((sc) => removeNote(sc, selected.lane, selected.s, selected.p));
+              commit(removeNote(score, selected.lane, selected.s, selected.p));
               setSelected(null);
-              setSaved(false);
             }}
             className="rounded border border-red-500 px-2 py-1 text-sm text-red-500"
           >
@@ -238,8 +333,7 @@ function ScoreInner() {
             onClick={() => {
               const v = acc === a ? null : a;
               if (selected) {
-                setScore((sc) => updateNote(sc, selected.lane, selected.s, selected.p, { acc: v }));
-                setSaved(false);
+                commit(updateNote(score, selected.lane, selected.s, selected.p, { acc: v }));
               } else setAcc(v);
             }}
             className={toolBtn(acc === a)}
@@ -289,6 +383,33 @@ function ScoreInner() {
         ) : (
           <button onClick={play} className="rounded bg-blue-600 px-4 py-2 text-white">{t("score.play")}</button>
         )}
+        <button
+          onClick={() => { setRest((v) => !v); }}
+          className={toolBtn(rest)}
+          title={t("score.rest")}
+        >
+          𝄽
+        </button>
+        <button
+          onClick={() => setDot((v) => !v)}
+          className={toolBtn(dot)}
+          title={t("score.dot")}
+        >
+          ·
+        </button>
+        <button
+          onClick={() => setErase((v) => !v)}
+          className={toolBtn(erase)}
+          title={t("score.erase")}
+        >
+          🧽
+        </button>
+        <span className="text-sm text-zinc-500 ml-2">🔍</span>
+        <button onClick={() => setZoom((z) => Math.max(0.6, Math.round((z - 0.2) * 10) / 10))} className={toolBtn(false)}>−</button>
+        <span className="text-sm text-zinc-500 w-10 text-center">{Math.round(zoom * 100)}%</span>
+        <button onClick={() => setZoom((z) => Math.min(2, Math.round((z + 0.2) * 10) / 10))} className={toolBtn(false)}>＋</button>
+        <button onClick={undo} disabled={undoStack.length === 0} className="rounded border px-2 py-1 text-sm dark:border-zinc-700 disabled:opacity-40" title="Ctrl+Z">↶</button>
+        <button onClick={redo} disabled={redoStack.length === 0} className="rounded border px-2 py-1 text-sm dark:border-zinc-700 disabled:opacity-40" title="Ctrl+Y">↷</button>
         <button onClick={save} className="rounded border px-4 py-2 dark:border-zinc-700">
           {saved ? t("score.saved") : t("score.save")}
         </button>
@@ -332,8 +453,13 @@ function ScoreInner() {
         cursor={{ ...cursor, lane }}
         dur={dur}
         acc={acc}
+        rest={rest}
+        dot={dot}
+        erase={erase}
         selected={selected}
-        onChange={(s) => { setScore(s); setSaved(false); }}
+        playhead={playhead}
+        zoom={zoom}
+        onChange={commit}
         onCursor={setCursor}
         onSelect={setSelected}
       />

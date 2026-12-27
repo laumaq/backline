@@ -6,6 +6,7 @@
 // ---------------------------------------------------------------------------
 
 import 'score_synth.dart';
+// effectiveBeats vient de score_synth.dart
 
 const List<int> _sharpOrder = [5, 0, 7, 2, 9, 4, 11]; // F C G D A E B (pc)
 const List<int> _flatOrder = [10, 3, 8, 1, 6, 11, 4]; // B E A D G C F (pc)
@@ -62,15 +63,23 @@ double notationDuration(double d) {
 class NotationNote {
   final int step; // relatif : 0 = mi4 (ligne du bas, clé de sol)
   final String? acc;
-  final double dur;
+  final double dur; // durée écrite
+  final double eff; // durée effective (pointée x1.5)
+  final double beat; // position dans la mesure
   final bool hollow;
   final int flags; // 0, 1 (croche), 2 (double croche)
+  final bool rest;
+  final bool dot;
   const NotationNote({
     required this.step,
     this.acc,
     required this.dur,
+    required this.eff,
+    required this.beat,
     required this.hollow,
     required this.flags,
+    this.rest = false,
+    this.dot = false,
   });
 }
 
@@ -82,8 +91,9 @@ class NotationMeasure {
 
 class NotationLane {
   final String instrument;
+  final bool percu; // portée percussion (1 ligne, têtes en x)
   final List<NotationMeasure> measures;
-  const NotationLane(this.instrument, this.measures);
+  const NotationLane(this.instrument, this.measures, {this.percu = false});
 }
 
 class NotationData {
@@ -104,11 +114,11 @@ NotationData layoutScore(ScoreData score) {
   final bpm = beatsPerMeasure(timeSig);
   final lanes = <NotationLane>[];
   for (final lane in score.lanes) {
-    if (lane.instrument == 'drums') continue;
     final sorted = [...lane.notes]..sort((a, b) => a.s.compareTo(b.s));
     var max = bpm;
     for (final n in sorted) {
-      if (n.s + n.d > max) max = n.s + n.d;
+      final e = n.s + effectiveBeats(n);
+      if (e > max) max = e;
     }
     final count = (max / bpm).ceil();
     final measures = <NotationMeasure>[];
@@ -118,17 +128,22 @@ NotationData layoutScore(ScoreData score) {
           .where((n) => n.s >= start && n.s < start + bpm)
           .map((n) {
         final dur = notationDuration(n.d);
+        final percu = lane.instrument == 'drums';
         return NotationNote(
-          step: diatonicStep(n.p) - 30,
-          acc: effectiveAccidental(n, keySig),
+          step: n.rest ? 0 : percu ? 0 : diatonicStep(n.p) - 30,
+          acc: n.rest ? null : effectiveAccidental(n, keySig),
           dur: dur,
+          eff: effectiveBeats(n),
+          beat: n.s - start,
           hollow: dur >= 2,
           flags: dur == 0.5 ? 1 : dur == 0.25 ? 2 : 0,
+          rest: n.rest,
+          dot: n.dot,
         );
       }).toList();
       measures.add(NotationMeasure(notes, bpm));
     }
-    lanes.add(NotationLane(lane.instrument, measures));
+    lanes.add(NotationLane(lane.instrument, measures, percu: lane.instrument == 'drums'));
   }
   return NotationData(clef, keySig, timeSig, lanes);
 }
@@ -163,7 +178,8 @@ int measureCount(ScoreData score) {
   var max = bpm;
   for (final l in score.lanes) {
     for (final n in l.notes) {
-      if (n.s + n.d > max) max = n.s + n.d;
+      final e = n.s + effectiveBeats(n);
+      if (e > max) max = e;
     }
   }
   return _max(1, (max / bpm).ceil());
@@ -177,8 +193,10 @@ int _max(int a, int b) => a > b ? a : b;
   Cursor cursor,
   int step,
   double dur,
-  String? acc,
-) {
+  String? acc, {
+  bool rest = false,
+  bool dot = false,
+}) {
   final bpm = beatsPerMeasure(score.timeSig);
   final s = cursor.measure * bpm + cursor.beat;
   var pitch = stepToPitch(step, score.keySig);
@@ -187,16 +205,16 @@ int _max(int a, int b) => a > b ? a : b;
       .toList();
   if (cursor.lane >= lanes.length) return (score: score, cursor: cursor);
   final lane = lanes[cursor.lane];
-  final i = lane.notes.indexWhere((n) => (n.s - s).abs() < 1e-6 && n.p == pitch);
+  final i = lane.notes.indexWhere((n) => (n.s - s).abs() < 1e-6 && n.p == pitch && n.rest == rest);
   if (i >= 0) {
     lane.notes.removeAt(i);
   } else {
     if (acc == 'sharp') pitch += 1;
     if (acc == 'flat') pitch -= 1;
-    lane.notes.add(ScoreNote(p: pitch, s: s, d: dur, v: 0.9, acc: acc));
+    lane.notes.add(ScoreNote(p: pitch, s: s, d: dur, v: 0.9, acc: acc, rest: rest, dot: dot));
     lane.notes.sort((a, b) => a.s.compareTo(b.s) == 0 ? a.p.compareTo(b.p) : a.s.compareTo(b.s));
   }
-  var beat = cursor.beat + dur;
+  var beat = cursor.beat + dur * (dot ? 1.5 : 1);
   var measure = cursor.measure;
   while (beat >= bpm - 1e-9) {
     beat -= bpm;

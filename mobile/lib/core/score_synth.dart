@@ -22,14 +22,18 @@ class ScoreNote {
   final double d; // durée en temps
   final double v; // vélocité 0..1
   final String? acc; // altération explicite : 'sharp' | 'flat' | 'natural'
-  const ScoreNote({required this.p, required this.s, required this.d, required this.v, this.acc});
-  Map<String, dynamic> toJson() => {'p': p, 's': s, 'd': d, 'v': v, if (acc != null) 'acc': acc};
+  final bool rest; // true = silence (p ignoré)
+  final bool dot; // true = note pointée (durée effective x1.5)
+  const ScoreNote({required this.p, required this.s, required this.d, required this.v, this.acc, this.rest = false, this.dot = false});
+  Map<String, dynamic> toJson() => {'p': p, 's': s, 'd': d, 'v': v, if (acc != null) 'acc': acc, if (rest) 'rest': true, if (dot) 'dot': true};
   factory ScoreNote.fromJson(Map<String, dynamic> j) => ScoreNote(
         p: (j['p'] as num).toInt(),
         s: (j['s'] as num).toDouble(),
         d: (j['d'] as num).toDouble(),
         v: (j['v'] as num).toDouble(),
         acc: j['acc'] as String?,
+        rest: j['rest'] == true,
+        dot: j['dot'] == true,
       );
 }
 
@@ -106,12 +110,16 @@ class _Mulberry32 {
   }
 }
 
+/// Durée effective en temps (pointée x1.5).
+double effectiveBeats(ScoreNote n) => n.d * (n.dot ? 1.5 : 1);
+
 /// Durée totale de la partition en temps (min 4).
 double scoreDurationBeats(ScoreData score) {
   var max = 4.0;
   for (final lane in score.lanes) {
     for (final n in lane.notes) {
-      max = max > n.s + n.d ? max : n.s + n.d;
+      final e = n.s + effectiveBeats(n);
+      if (e > max) max = e;
     }
   }
   return max;
@@ -207,8 +215,9 @@ Float32List renderScore(ScoreData score, [int sampleRate = 44100]) {
   final beatSec = 60 / score.tempo;
   for (final lane in score.lanes) {
     for (final n in lane.notes) {
+      if (n.rest) continue;
       final start = n.s * beatSec;
-      final dur = n.d * beatSec;
+      final dur = effectiveBeats(n) * beatSec;
       switch (lane.instrument) {
         case 'piano':
           _addPiano(out, sampleRate, start, dur, n.v, midiToFreq(n.p));

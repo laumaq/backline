@@ -6,6 +6,7 @@
 // ---------------------------------------------------------------------------
 
 import type { Accidental, ScoreData, ScoreLane, ScoreNote } from "./score";
+import { effectiveBeats } from "./score.ts";
 
 // pc (0=C..11=B) -> [index lettre diatonique 0..6, altération implicite]
 const PC_TO_LETTER: [number, Accidental | null][] = [
@@ -63,9 +64,13 @@ export function notationDuration(d: number): number {
 export interface NotationNote {
   step: number; // position verticale (0 = ligne du bas, clé de sol)
   acc: Accidental | null;
-  dur: number; // durée notée (temps)
+  dur: number; // durée écrite (temps)
+  eff: number; // durée effective (pointée x1.5)
+  beat: number; // position dans la mesure (temps)
   hollow: boolean; // ronde/blanche = creuse
   flags: number; // 0, 1 (croche), 2 (double croche)
+  rest: boolean; // silence
+  dot: boolean; // pointée
 }
 
 export interface NotationMeasure {
@@ -75,6 +80,7 @@ export interface NotationMeasure {
 
 export interface NotationLane {
   instrument: string;
+  percu: boolean; // portée percussion (1 ligne, têtes en x)
   measures: NotationMeasure[];
 }
 
@@ -92,13 +98,12 @@ export function layoutScore(score: ScoreData): NotationData {
   const timeSig = score.timeSig ?? [4, 4];
   const beatsPerMeasure = timeSig[0] * (4 / timeSig[1]);
   const lanes: NotationLane[] = score.lanes
-    .filter((l) => l.instrument !== "drums")
     .map((lane: ScoreLane) => {
       const sorted = [...lane.notes].sort((a, b) => a.s - b.s);
       const measures: NotationMeasure[] = [];
       const totalBeats = Math.max(
         beatsPerMeasure,
-        ...sorted.map((n) => n.s + n.d)
+        ...sorted.map((n) => n.s + effectiveBeats(n))
       );
       const count = Math.ceil(totalBeats / beatsPerMeasure);
       for (let m = 0; m < count; m++) {
@@ -106,18 +111,24 @@ export function layoutScore(score: ScoreData): NotationData {
         const notes = sorted
           .filter((n) => n.s >= start && n.s < start + beatsPerMeasure)
           .map((n) => {
+            const eff = effectiveBeats(n);
             const dur = notationDuration(n.d);
+            const percu = lane.instrument === "drums";
             return {
-              step: diatonicStep(n.p) - 30, // relatif : 0 = mi4 (ligne du bas, clé de sol)
-              acc: effectiveAccidental(n, keySig),
+              step: n.rest ? 0 : percu ? 0 : diatonicStep(n.p) - 30, // relatif : 0 = mi4
+              acc: n.rest ? null : effectiveAccidental(n, keySig),
               dur,
+              eff,
+              beat: n.s - start,
               hollow: dur >= 2,
               flags: dur === 0.5 ? 1 : dur === 0.25 ? 2 : 0,
+              rest: !!n.rest,
+              dot: !!n.dot,
             };
           });
         measures.push({ notes, beats: beatsPerMeasure });
       }
-      return { instrument: lane.instrument, measures };
+      return { instrument: lane.instrument, percu: lane.instrument === "drums", measures };
     });
   return { clef, keySig, timeSig, lanes };
 }
@@ -154,7 +165,7 @@ export function measureCount(score: ScoreData): number {
   const bpm = beatsPerMeasure(score.timeSig ?? [4, 4]);
   let max = bpm;
   for (const l of score.lanes)
-    for (const n of l.notes) max = Math.max(max, n.s + n.d);
+    for (const n of l.notes) max = Math.max(max, n.s + effectiveBeats(n));
   return Math.max(1, Math.ceil(max / bpm));
 }
 
@@ -167,7 +178,8 @@ export function insertNoteAt(
   cursor: Cursor,
   step: number,
   dur: number,
-  acc: Accidental | null
+  acc: Accidental | null,
+  opts: { rest?: boolean; dot?: boolean } = {}
 ): { score: ScoreData; cursor: Cursor } {
   const bpm = beatsPerMeasure(score.timeSig ?? [4, 4]);
   const s = cursor.measure * bpm + cursor.beat;
@@ -178,17 +190,28 @@ export function insertNoteAt(
   const lanes = score.lanes.map((l) => ({ ...l, notes: [...l.notes] }));
   const lane = lanes[cursor.lane];
   if (!lane) return { score, cursor };
-  const i = lane.notes.findIndex((n) => Math.abs(n.s - s) < 1e-6 && n.p === p);
+  const rest = !!opts.rest;
+  const i = lane.notes.findIndex(
+    (n) => Math.abs(n.s - s) < 1e-6 && n.p === p && !!n.rest === rest
+  );
   if (i >= 0) {
     lane.notes.splice(i, 1); // re-clic = suppression
   } else {
     let pitch = p;
     if (acc === "sharp") pitch += 1;
     if (acc === "flat") pitch -= 1;
-    lane.notes.push({ p: pitch, s, d: dur, v: 0.9, ...(acc ? { acc } : {}) });
+    lane.notes.push({
+      p: pitch,
+      s,
+      d: dur,
+      v: 0.9,
+      ...(acc ? { acc } : {}),
+      ...(rest ? { rest: true } : {}),
+      ...(opts.dot ? { dot: true } : {}),
+    });
     lane.notes.sort((a, b) => a.s - b.s || a.p - b.p);
   }
-  let beat = cursor.beat + dur;
+  let beat = cursor.beat + dur * (opts.dot ? 1.5 : 1);
   let measure = cursor.measure;
   while (beat >= bpm - 1e-9) {
     beat -= bpm;

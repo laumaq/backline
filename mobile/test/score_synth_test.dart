@@ -128,7 +128,9 @@ void notationTests() {
         ScoreLane(instrument: 'drums', notes: [const ScoreNote(p: 36, s: 0, d: 1, v: 1)]),
       ]);
       final n = layoutScore(sc);
-      expect(n.lanes.length, 1);
+      expect(n.lanes.length, 2);
+      expect(n.lanes[0].percu, isFalse);
+      expect(n.lanes[1].percu, isTrue);
       expect(n.lanes[0].measures.length, 2);
       expect(n.lanes[0].measures[0].notes[0].acc, 'sharp');
       expect(n.lanes[0].measures[1].notes[0].acc, isNull);

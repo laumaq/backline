@@ -19,9 +19,16 @@ export type Accidental = "sharp" | "flat" | "natural";
 export interface ScoreNote {
   p: number; // hauteur MIDI (batterie : 36=kick, 38=snare, 42=hat, 46=open hat)
   s: number; // départ en temps
-  d: number; // durée en temps
+  d: number; // durée écrite en temps (sans le point)
   v: number; // vélocité 0..1
   acc?: Accidental; // altération explicite (sinon résolue via l'armure)
+  rest?: boolean; // true = silence (p ignoré)
+  dot?: boolean; // true = note pointée (durée effective x1.5)
+}
+
+/** Durée effective en temps (pointée x1.5). */
+export function effectiveBeats(n: ScoreNote): number {
+  return n.d * (n.dot ? 1.5 : 1);
 }
 export interface ScoreLane {
   instrument: Instrument;
@@ -61,7 +68,7 @@ function mulberry32(seed: number): () => number {
 export function scoreDurationBeats(score: ScoreData): number {
   let max = 4;
   for (const lane of score.lanes) {
-    for (const n of lane.notes) max = Math.max(max, n.s + n.d);
+    for (const n of lane.notes) max = Math.max(max, n.s + effectiveBeats(n));
   }
   return max;
 }
@@ -158,8 +165,9 @@ export function renderScore(score: ScoreData, sampleRate = 44100): Float32Array 
   const beatSec = 60 / score.tempo;
   for (const lane of score.lanes) {
     for (const n of lane.notes) {
+      if (n.rest) continue;
       const start = n.s * beatSec;
-      const dur = n.d * beatSec;
+      const dur = effectiveBeats(n) * beatSec;
       switch (lane.instrument) {
         case "piano":
           addPiano(out, sampleRate, start, dur, n.v, midiToFreq(n.p));

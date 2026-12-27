@@ -44,7 +44,7 @@ test("notationDuration : snap sur ronde..double croche", () => {
   assert.equal(notationDuration(3), 2);
 });
 
-test("layoutScore : découpe en mesures de 4/4, batterie exclue", () => {
+test("layoutScore : découpe en mesures de 4/4, batterie = portée percussion", () => {
   const s: ScoreData = {
     version: 1,
     tempo: 120,
@@ -63,7 +63,8 @@ test("layoutScore : découpe en mesures de 4/4, batterie exclue", () => {
   };
   const n = layoutScore(s);
   assert.equal(n.clef, "treble");
-  assert.equal(n.lanes.length, 1); // batterie exclue de la portée
+  assert.equal(n.lanes.length, 2); // piste batterie incluse
+  assert.equal(n.lanes[1].percu, true);
   assert.equal(n.lanes[0].measures.length, 2);
   assert.equal(n.lanes[0].measures[0].notes.length, 1);
   assert.equal(n.lanes[0].measures[0].notes[0].acc, "sharp"); // fa# via armure
