@@ -1,10 +1,15 @@
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 
+import '../../core/score_midi.dart';
 import '../../core/score_notation.dart';
 import '../../core/score_synth.dart';
 import '../../l10n/app_localizations.dart';
@@ -54,6 +59,9 @@ class _ScoreScreenState extends State<ScoreScreen> {
   String? _acc;
   ({int lane, double s, int p})? _sel;
   ScoreNote? _clip;
+  double? _loopA;
+  double? _loopB;
+  final GlobalKey _paintKey = GlobalKey();
   bool _rest = false;
   bool _dot = false;
   bool _erase = false;
@@ -131,6 +139,34 @@ class _ScoreScreenState extends State<ScoreScreen> {
     }
   }
 
+  Future<void> _exportMidi() async {
+    try {
+      final bytes = scoreToMidi(_score);
+      final dir = await getTemporaryDirectory();
+      final file = File('${dir.path}/partition.mid');
+      await file.writeAsBytes(bytes, flush: true);
+      await Share.shareXFiles([XFile(file.path)], text: 'Partition MIDI');
+    } catch (e) {
+      if (mounted) setState(() => _error = e.toString());
+    }
+  }
+
+  Future<void> _exportPng() async {
+    try {
+      final boundary = _paintKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
+      if (boundary == null) return;
+      final ui.Image img = await boundary.toImage(pixelRatio: 2.0);
+      final ByteData? data = await img.toByteData(format: ui.ImageByteFormat.png);
+      if (data == null) return;
+      final dir = await getTemporaryDirectory();
+      final file = File('${dir.path}/partition.png');
+      await file.writeAsBytes(data.buffer.asUint8List(), flush: true);
+      await Share.shareXFiles([XFile(file.path)], text: 'Partition');
+    } catch (e) {
+      if (mounted) setState(() => _error = e.toString());
+    }
+  }
+
   Future<void> _play() async {
     await _stop();
     setState(() => _playing = true);
@@ -142,8 +178,19 @@ class _ScoreScreenState extends State<ScoreScreen> {
       await file.writeAsBytes(wav, flush: true);
       await _player.setAudioSource(AudioSource.uri(Uri.file(file.path)));
       final beatSec = 60 / _score.tempo;
-      _player.positionStream.listen((pos) {
-        if (mounted && _playing) setState(() => _playhead = pos.inMilliseconds / 1000 / beatSec);
+      _player.positionStream.listen((pos) async {
+        if (!mounted || !_playing) return;
+        var beat = pos.inMilliseconds / 1000 / beatSec;
+        // boucle A-B : retour au point A quand on dépasse B
+        if (_loopA != null && _loopB != null) {
+          final a = math.min(_loopA!, _loopB!);
+          final b = math.max(_loopA!, _loopB!);
+          if (b > a && beat >= b) {
+            await _player.seek(Duration(milliseconds: (a * beatSec * 1000).round()));
+            beat = a;
+          }
+        }
+        setState(() => _playhead = beat);
       });
       _player.playerStateStream.listen((s) {
         if (s.processingState == ProcessingState.completed && mounted) {
@@ -207,7 +254,7 @@ class _ScoreScreenState extends State<ScoreScreen> {
     final step = (((staffH - (y - rowTop)) / (lineGap / 2)).round()).clamp(-26, 34);
     final bpm = beatsPerMeasure(n.timeSig);
     final sysWidth = width - marginL - marginR;
-    final perRow = math.max(1, (sysWidth / measureMinW).floor()).toInt();
+    final perRow = _score.perRow > 0 ? _score.perRow : math.max(1, (sysWidth / measureMinW).floor()).toInt();
     final measureW = sysWidth / perRow;
     final measures = measureCount(_score);
     final rows = math.max(1, (measures / perRow).ceil()).toInt();
@@ -496,6 +543,73 @@ class _ScoreScreenState extends State<ScoreScreen> {
                     setState(() => _score.timeSig = parts);
                   },
                 ),
+                // mesures par ligne
+                Tooltip(
+                  message: 'Mesures par ligne',
+                  child: DropdownButton<int>(
+                    value: _score.perRow,
+                    items: [0, 2, 3, 4, 6, 8]
+                        .map((n) => DropdownMenuItem(value: n, child: Text(n == 0 ? 'auto' : '$n')))
+                        .toList(),
+                    onChanged: (v) {
+                      if (v == null) return;
+                      setState(() => _score.perRow = v);
+                    },
+                  ),
+                ),
+                // boucle A/B au curseur
+                Tooltip(
+                  message: 'Début boucle A (curseur)',
+                  child: OutlinedButton(
+                    onPressed: () => setState(() => _loopA = _cursor.measure * beatsPerMeasure(_score.timeSig) + _cursor.beat),
+                    style: _loopA != null ? OutlinedButton.styleFrom(backgroundColor: AppColors.primary.withValues(alpha: 0.25)) : null,
+                    child: const Text('A'),
+                  ),
+                ),
+                Tooltip(
+                  message: 'Fin boucle B (curseur)',
+                  child: OutlinedButton(
+                    onPressed: () => setState(() => _loopB = _cursor.measure * beatsPerMeasure(_score.timeSig) + _cursor.beat),
+                    style: _loopB != null ? OutlinedButton.styleFrom(backgroundColor: AppColors.primary.withValues(alpha: 0.25)) : null,
+                    child: const Text('B'),
+                  ),
+                ),
+                if (_loopA != null || _loopB != null)
+                  Tooltip(
+                    message: 'Effacer la boucle',
+                    child: IconButton(
+                      icon: const Icon(Icons.clear),
+                      onPressed: () => setState(() {
+                        _loopA = null;
+                        _loopB = null;
+                      }),
+                    ),
+                  ),
+                // champ parole quand une note est sélectionnée
+                if (_sel != null)
+                  SizedBox(
+                    width: 110,
+                    child: TextField(
+                      controller: TextEditingController(
+                        text: _score.lanes[_sel!.lane].notes
+                            .firstWhere((n) => (n.s - _sel!.s).abs() < 1e-6 && n.p == _sel!.p)
+                            .lyric ?? '',
+                      )..selection = const TextSelection.collapsed(offset: 0),
+                      decoration: const InputDecoration(labelText: 'Parole', isDense: true),
+                      onSubmitted: (v) => setState(() {
+                        _commit(updateNote(_score, _sel!.lane, _sel!.s, _sel!.p, lyric: v.isEmpty ? null : v, clearLyric: v.isEmpty));
+                      }),
+                    ),
+                  ),
+                // exports
+                Tooltip(
+                  message: 'Exporter en MIDI (.mid)',
+                  child: IconButton(icon: const Icon(Icons.music_note), onPressed: _exportMidi),
+                ),
+                Tooltip(
+                  message: 'Exporter en PNG',
+                  child: IconButton(icon: const Icon(Icons.image_outlined), onPressed: _exportPng),
+                ),
                 FilledButton.icon(
                   onPressed: _playing ? _stop : _play,
                   icon: Icon(_playing ? Icons.stop : Icons.play_arrow),
@@ -570,9 +684,12 @@ class _ScoreScreenState extends State<ScoreScreen> {
               child: SingleChildScrollView(
                 child: Listener(
                   onPointerDown: (e) => _onTap(e.localPosition, width),
-                  child: CustomPaint(
-                    painter: _StaffPainter(_score, _cursor, width, _sel, _playhead, _zoom),
-                    size: Size(width * _zoom, _staffHeight(width) * _zoom),
+                  child: RepaintBoundary(
+                    key: _paintKey,
+                    child: CustomPaint(
+                      painter: _StaffPainter(_score, _cursor, width, _sel, _playhead, _zoom),
+                      size: Size(width * _zoom, _staffHeight(width) * _zoom),
+                    ),
                   ),
                 ),
               ),
@@ -585,7 +702,7 @@ class _ScoreScreenState extends State<ScoreScreen> {
 
   double _staffHeight(double width) {
     final sysWidth = width - marginL - marginR;
-    final perRow = math.max(1, (sysWidth / measureMinW).floor()).toInt();
+    final perRow = _score.perRow > 0 ? _score.perRow : math.max(1, (sysWidth / measureMinW).floor()).toInt();
     final rows = math.max(1, (measureCount(_score) / perRow).ceil()).toInt();
 
     return math.max(1, layoutScore(_score).lanes.length) * rows * (staffH + 18) + 24 + 2 * vm;
@@ -608,7 +725,7 @@ class _StaffPainter extends CustomPainter {
     final n = layoutScore(score);
     final measures = measureCount(score);
     final sysWidth = width - marginL - marginR;
-    final perRow = math.max(1, (sysWidth / measureMinW).floor()).toInt();
+    final perRow = score.perRow > 0 ? score.perRow : math.max(1, (sysWidth / measureMinW).floor()).toInt();
     final measureW = sysWidth / perRow;
     final rows = math.max(1, (measures / perRow).ceil()).toInt();
     final bpm = beatsPerMeasure(n.timeSig);
@@ -702,6 +819,9 @@ class _StaffPainter extends CustomPainter {
           }
           for (final p in positions) {
             _drawNote(canvas, p.x, rowTop, p.note, notePaint, linePaint, lane.percu, beamed.contains(p.note), txt);
+            if (p.note.lyric != null && p.note.lyric!.isNotEmpty) {
+              txt(p.note.lyric!, p.x - 8, rowTop + staffH + 16, 11);
+            }
           }
         }
         final xEnd = x0 + count * measureW;

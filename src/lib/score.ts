@@ -24,6 +24,8 @@ export interface ScoreNote {
   acc?: Accidental; // altération explicite (sinon résolue via l'armure)
   rest?: boolean; // true = silence (p ignoré)
   dot?: boolean; // true = note pointée (durée effective x1.5)
+  lyric?: string; // parole associée à la note (affichée sous la portée)
+
 }
 
 /** Durée effective en temps (pointée x1.5). */
@@ -42,6 +44,7 @@ export interface ScoreData {
   clef?: "treble" | "bass";
   keySig?: number; // -7 (7 bémols) .. +7 (7 dièses)
   timeSig?: [number, number]; // ex. [4, 4], [6, 8]
+  perRow?: number; // nb de mesures par ligne (0/undefined = auto selon la largeur)
 }
 
 export function emptyScore(tempo = 120): ScoreData {

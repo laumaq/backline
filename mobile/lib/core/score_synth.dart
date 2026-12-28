@@ -24,8 +24,9 @@ class ScoreNote {
   final String? acc; // altération explicite : 'sharp' | 'flat' | 'natural'
   final bool rest; // true = silence (p ignoré)
   final bool dot; // true = note pointée (durée effective x1.5)
-  const ScoreNote({required this.p, required this.s, required this.d, required this.v, this.acc, this.rest = false, this.dot = false});
-  Map<String, dynamic> toJson() => {'p': p, 's': s, 'd': d, 'v': v, if (acc != null) 'acc': acc, if (rest) 'rest': true, if (dot) 'dot': true};
+  final String? lyric; // parole associée (affichée sous la portée)
+  const ScoreNote({required this.p, required this.s, required this.d, required this.v, this.acc, this.rest = false, this.dot = false, this.lyric});
+  Map<String, dynamic> toJson() => {'p': p, 's': s, 'd': d, 'v': v, if (acc != null) 'acc': acc, if (rest) 'rest': true, if (dot) 'dot': true, if (lyric != null) 'lyric': lyric};
   factory ScoreNote.fromJson(Map<String, dynamic> j) => ScoreNote(
         p: (j['p'] as num).toInt(),
         s: (j['s'] as num).toDouble(),
@@ -33,7 +34,7 @@ class ScoreNote {
         v: (j['v'] as num).toDouble(),
         acc: j['acc'] as String?,
         rest: j['rest'] == true,
-        dot: j['dot'] == true,
+        dot: j['dot'] == true, lyric: j['lyric'] as String?,
       );
 }
 
@@ -60,12 +61,14 @@ class ScoreData {
   String clef; // 'treble' | 'bass'
   int keySig; // -7..7
   List<int> timeSig; // ex. [4, 4]
+  int perRow; // nb de mesures par ligne (0 = auto)
   ScoreData({
     this.tempo = 120,
     List<ScoreLane>? lanes,
     this.clef = 'treble',
     this.keySig = 0,
     List<int>? timeSig,
+    this.perRow = 0,
   })  : lanes = lanes ?? [],
         timeSig = timeSig ?? [4, 4];
   Map<String, dynamic> toJson() => {
@@ -74,6 +77,7 @@ class ScoreData {
         'clef': clef,
         'keySig': keySig,
         'timeSig': timeSig,
+        if (perRow > 0) 'perRow': perRow,
         'lanes': lanes.map((l) => l.toJson()).toList(),
       };
   factory ScoreData.fromJson(Map<String, dynamic> j) => ScoreData(
@@ -81,6 +85,7 @@ class ScoreData {
         clef: (j['clef'] as String?) ?? 'treble',
         keySig: (j['keySig'] as num?)?.toInt() ?? 0,
         timeSig: ((j['timeSig'] as List?)?.map((e) => (e as num).toInt()).toList()) ?? [4, 4],
+        perRow: (j['perRow'] as num?)?.toInt() ?? 0,
         lanes: ((j['lanes'] as List?) ?? [])
             .map((l) => ScoreLane.fromJson(l as Map<String, dynamic>))
             .toList(),

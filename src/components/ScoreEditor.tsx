@@ -31,6 +31,9 @@ const MARGIN_L = 46;
 const MARGIN_R = 12;
 const MEASURE_MIN_W = 90;
 const VM = 130; // marge verticale (place au-dessus/en-dessous des portées)
+function effPerRow(sysWidth: number, override: number): number {
+  return override > 0 ? override : Math.max(1, Math.floor(sysWidth / MEASURE_MIN_W));
+}
 const PAD_X = 8;
 
 const SHARP_POS_TREBLE = [8, 5, 9, 6, 3, 7, 4];
@@ -60,6 +63,7 @@ export default function ScoreEditor({
   playhead,
   zoom = 1,
   width = 760,
+  perRowOverride = 0,
   onChange,
   onCursor,
   onSelect,
@@ -73,6 +77,7 @@ export default function ScoreEditor({
   erase: boolean;
   selected: NoteSelection | null;
   playhead: number | null; // position absolue en temps, ou null
+  perRowOverride?: number; // nb de mesures par ligne (0 = auto)
   zoom?: number;
   width?: number;
   onChange: (s: ScoreData) => void;
@@ -83,7 +88,7 @@ export default function ScoreEditor({
 
   useEffect(() => {
     const cv = ref.current;
-    if (cv) drawScore(cv, score, cursor, selected, playhead, width, zoom);
+    if (cv) drawScore(cv, score, cursor, selected, playhead, width, zoom, perRowOverride);
   }, [score, cursor, selected, playhead, width, zoom]);
 
   const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -104,7 +109,7 @@ export default function ScoreEditor({
     const step = Math.max(-26, Math.min(34, Math.round((STAFF_H - (y - VM - rowTop)) / (LINE_GAP / 2))));
     const bpm = beatsPerMeasure(n.timeSig);
     const sysWidth = width - MARGIN_L - MARGIN_R;
-    const perRow = Math.max(1, Math.floor(sysWidth / MEASURE_MIN_W));
+    const perRow = effPerRow(sysWidth, perRowOverride);
     const measureW = sysWidth / perRow;
     const measures = measureCount(score);
     const rows = Math.max(1, Math.ceil(measures / perRow));
@@ -144,7 +149,7 @@ export default function ScoreEditor({
   const n = layoutScore(score);
   const measures = measureCount(score);
   const sysWidth = width - MARGIN_L - MARGIN_R;
-  const perRow = Math.max(1, Math.floor(sysWidth / MEASURE_MIN_W));
+  const perRow = effPerRow(sysWidth, perRowOverride);
   const rowsPerLane = Math.max(1, Math.ceil(measures / perRow));
   const height = Math.max(1, n.lanes.length) * rowsPerLane * (STAFF_H + 18) + 24 + 2 * VM;
 
@@ -169,14 +174,15 @@ function drawScore(
   selected: NoteSelection | null,
   playhead: number | null,
   width: number,
-  zoom: number
+  zoom: number,
+  perRowOverride: number
 ) {
   const ctx = cv.getContext("2d");
   if (!ctx) return;
   const n = layoutScore(score);
   const measures = measureCount(score);
   const sysWidth = width - MARGIN_L - MARGIN_R;
-  const perRow = Math.max(1, Math.floor(sysWidth / MEASURE_MIN_W));
+  const perRow = effPerRow(sysWidth, perRowOverride);
   const measureW = sysWidth / perRow;
   const rows = Math.max(1, Math.ceil(measures / perRow));
   ctx.setTransform(zoom, 0, 0, zoom, 0, VM * zoom);
@@ -246,6 +252,10 @@ function drawScore(
         const beamed = beamedSet(positions);
         for (const { note, x } of positions) {
           drawNote(ctx, x, rowTop, note, lane.percu, beamed.has(note));
+          if (note.lyric) {
+            ctx.font = "11px sans-serif";
+            ctx.fillText(note.lyric, x - 8, rowTop + STAFF_H + 16);
+          }
         }
         drawBeams(ctx, positions, rowTop, m.beats);
       });

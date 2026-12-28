@@ -71,6 +71,7 @@ export interface NotationNote {
   flags: number; // 0, 1 (croche), 2 (double croche)
   rest: boolean; // silence
   dot: boolean; // pointée
+  lyric?: string; // parole affichée sous la portée
 }
 
 export interface NotationMeasure {
@@ -362,7 +363,7 @@ export function updateNote(
   lane: number,
   s: number,
   p: number,
-  patch: { d?: number; acc?: Accidental | null; p?: number }
+  patch: { d?: number; acc?: Accidental | null; p?: number; lyric?: string | null }
 ): ScoreData {
   const lanes = score.lanes.map((l) => ({ ...l, notes: [...l.notes] }));
   const l = lanes[lane];
@@ -372,6 +373,7 @@ export function updateNote(
       if (patch.d !== undefined) n.d = patch.d;
       if (patch.acc !== undefined) n.acc = patch.acc ?? undefined;
       if (patch.p !== undefined) n.p = patch.p;
+      if (patch.lyric !== undefined) n.lyric = patch.lyric ?? undefined;
     }
   }
   return { ...score, lanes };

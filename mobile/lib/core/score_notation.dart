@@ -72,6 +72,7 @@ class NotationNote {
   final int flags; // 0, 1 (croche), 2 (double croche)
   final bool rest;
   final bool dot;
+  final String? lyric; // parole affichée sous la portée
   const NotationNote({
     required this.step,
     this.acc,
@@ -82,6 +83,7 @@ class NotationNote {
     required this.flags,
     this.rest = false,
     this.dot = false,
+    this.lyric,
   });
 }
 
@@ -141,6 +143,7 @@ NotationData layoutScore(ScoreData score) {
           flags: dur == 0.5 ? 1 : dur == 0.25 ? 2 : 0,
           rest: n.rest,
           dot: n.dot,
+          lyric: n.lyric,
         );
       }).toList();
       measures.add(NotationMeasure(notes, bpm));
@@ -336,7 +339,7 @@ ScoreData removeNote(ScoreData score, int lane, double s, int p) {
       tempo: score.tempo, clef: score.clef, keySig: score.keySig, timeSig: score.timeSig, lanes: lanes);
 }
 
-ScoreData updateNote(ScoreData score, int lane, double s, int p, {double? d, String? acc, int? pNew}) {
+ScoreData updateNote(ScoreData score, int lane, double s, int p, {double? d, String? acc, int? pNew, String? lyric, bool clearLyric = false}) {
   final lanes = score.lanes
       .map((l) => ScoreLane(instrument: l.instrument, notes: [...l.notes]))
       .toList();
@@ -352,6 +355,7 @@ ScoreData updateNote(ScoreData score, int lane, double s, int p, {double? d, Str
         acc: acc ?? n.acc,
         rest: n.rest,
         dot: n.dot,
+        lyric: clearLyric ? null : (lyric ?? n.lyric),
       );
     }
   }

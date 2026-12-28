@@ -16,6 +16,7 @@ import {
   updateNote,
 } from "../src/lib/scoreNotation.ts";
 import { emptyScore, type ScoreData } from "../src/lib/score.ts";
+import { scoreToMidi } from "../src/lib/midi.ts";
 
 test("diatonicStep : mi4 (64) = step de base 0, do4 = -2, sol4 = 5", () => {
   // do4 = 60 -> octave 4, lettre 0 -> 4*7 = 28 ; mi4 = 64 -> 4*7+2 = 30
@@ -209,4 +210,27 @@ test("pasteNoteAt : colle une copie au curseur et avance", () => {
   assert.equal(notes[1].acc, "sharp");
   assert.equal(notes[1].dot, true);
   assert.equal(r.cursor.beat, 3.5); // 2 + 1.5 (pointée)
+});
+
+test("midi : scoreToMidi produit un SMF format 1 valide", () => {
+  const s = emptyScore(120);
+  s.lanes.push({
+    instrument: "piano",
+    notes: [
+      { p: 64, s: 0, d: 1, v: 1 },
+      { p: 67, s: 1, d: 1, v: 1, lyric: "do" },
+    ],
+  });
+  s.lanes.push({ instrument: "drums", notes: [{ p: 36, s: 0, d: 0.5, v: 1 }] });
+  const midi = scoreToMidi(s);
+  const head = String.fromCharCode(...midi.slice(0, 4));
+  assert.equal(head, "MThd");
+  const nTracks = (midi[10] << 8) | midi[11];
+  assert.equal(nTracks, 2);
+  assert.equal((midi[12] << 8) | midi[13], 480); // PPQ
+  // chaque piste commence par MTrk
+  const txt = String.fromCharCode(...midi);
+  assert.equal(txt.split("MTrk").length - 1, 2);
+  // note on du piano (canal 0) présente, batterie sur canal 9 (0x99)
+  assert.ok(midi.includes(0x90) && midi.includes(0x99));
 });

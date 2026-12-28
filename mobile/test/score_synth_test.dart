@@ -2,6 +2,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:backline/core/score_midi.dart';
 import 'package:backline/core/score_notation.dart';
 import 'package:backline/core/score_synth.dart';
 
@@ -134,6 +135,25 @@ void notationTests() {
       expect(n.lanes[0].measures.length, 2);
       expect(n.lanes[0].measures[0].notes[0].acc, 'sharp');
       expect(n.lanes[0].measures[1].notes[0].acc, isNull);
+    });
+
+    test('midi : scoreToMidi produit un SMF format 1 valide', () {
+      final sc = ScoreData(lanes: [
+        ScoreLane(instrument: 'piano', notes: [
+          const ScoreNote(p: 64, s: 0, d: 1, v: 1),
+          const ScoreNote(p: 67, s: 1, d: 1, v: 1, lyric: 'do'),
+        ]),
+        ScoreLane(instrument: 'drums', notes: [const ScoreNote(p: 36, s: 0, d: 0.5, v: 1)]),
+      ]);
+      final midi = scoreToMidi(sc);
+      final head = String.fromCharCodes(midi.sublist(0, 4));
+      expect(head, 'MThd');
+      expect((midi[10] << 8) | midi[11], 2); // 2 pistes
+      expect((midi[12] << 8) | midi[13], 480); // PPQ
+      final txt = String.fromCharCodes(midi);
+      expect(txt.split('MTrk').length - 1, 2);
+      expect(midi.contains(0x90), isTrue); // note on canal 0
+      expect(midi.contains(0x99), isTrue); // batterie canal 9
     });
 
     test('snapBeat : 4/4 noires -> temps entiers, clamp fin de mesure', () {

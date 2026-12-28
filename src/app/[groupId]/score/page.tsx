@@ -10,6 +10,7 @@ import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import GLink from "@/components/GLink";
 import ScoreEditor from "@/components/ScoreEditor";
+import { scoreToMidi } from "@/lib/midi";
 import { useI18n } from "@/lib/i18n";
 import {
   INSTRUMENTS,
@@ -73,6 +74,8 @@ function ScoreInner() {
   const [erase, setErase] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [playhead, setPlayhead] = useState<number | null>(null);
+  const [loopA, setLoopA] = useState<number | null>(null); // temps absolu (beats)
+  const [loopB, setLoopB] = useState<number | null>(null);
   const [undoStack, setUndoStack] = useState<ScoreData[]>([]);
   const [redoStack, setRedoStack] = useState<ScoreData[]>([]);
   const [lane, setLane] = useState(0);
@@ -147,31 +150,71 @@ function ScoreInner() {
   }, []);
 
   const rafRef = useRef<number | null>(null);
+  const totalBeats = (() => {
+    const bpm = beatsPerMeasure(score.timeSig ?? [4, 4]);
+    let max = bpm;
+    for (const l of score.lanes) for (const n of l.notes) max = Math.max(max, n.s + effectiveBeats(n));
+    return max;
+  })();
+
   const play = () => {
     stop();
-    const pcm = renderScore(score);
+    // boucle A-B : on ne rend que la portion [A, B] et on boucle dessus
+    const a = loopA ?? 0;
+    const b = loopB ?? totalBeats;
+    const fromBeat = Math.min(a, b);
+    const toBeat = Math.max(a, b);
+    const full = renderScore(score);
+    const beatSec = 60 / score.tempo;
+    const pcm = (loopA != null && loopB != null)
+      ? full.slice(Math.floor(fromBeat * beatSec * 44100), Math.ceil(toBeat * beatSec * 44100))
+      : full;
     const ctx = new AudioContext();
     const buf = ctx.createBuffer(1, pcm.length, 44100);
     buf.copyToChannel(pcm as unknown as Float32Array<ArrayBuffer>, 0);
     const src = ctx.createBufferSource();
     src.buffer = buf;
+    src.loop = loopA != null && loopB != null;
     src.connect(ctx.destination);
     const t0 = ctx.currentTime;
-    const beatSec = 60 / score.tempo;
     src.onended = () => {
+      if (src.loop) return; // boucle infinie : ne se termine que via stop()
       setPlaying(false);
       setPlayhead(null);
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
     };
-    src.start();
+    src.start(0, loopA != null && loopB != null ? fromBeat * beatSec * 44100 / 44100 * 0 : 0);
     audioRef.current = { ctx, src };
     setPlaying(true);
     const tick = () => {
-      setPlayhead((ctx.currentTime - t0) / beatSec);
+      let pos = (ctx.currentTime - t0) / beatSec + fromBeat;
+      if (src.loop && toBeat > fromBeat) pos = fromBeat + (pos - fromBeat) % (toBeat - fromBeat);
+      setPlayhead(pos);
       rafRef.current = requestAnimationFrame(tick);
     };
     tick();
   };
+
+  const exportMidi = () => {
+    const bytes = scoreToMidi(score);
+    const blob = new Blob([bytes as unknown as BlobPart], { type: "audio/midi" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `${title || "partition"}.mid`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
+
+  const exportPng = () => {
+    const cv = document.querySelector<HTMLCanvasElement>("canvas");
+    if (!cv) return;
+    const a = document.createElement("a");
+    a.href = cv.toDataURL("image/png");
+    a.download = `${title || "partition"}.png`;
+    a.click();
+  };
+
+  const printScore = () => window.print();
 
   const save = async () => {
     setError(null);
@@ -389,6 +432,21 @@ function ScoreInner() {
           </button>
         ))}
         {selected && (
+          <input
+            value={
+              score.lanes[selected.lane]?.notes.find(
+                (n) => Math.abs(n.s - selected.s) < 1e-6 && n.p === selected.p
+              )?.lyric ?? ""
+            }
+            onChange={(e) =>
+              commit(updateNote(score, selected.lane, selected.s, selected.p, { lyric: e.target.value || null }))
+            }
+            placeholder={t("score.lyricPh")}
+            className={`${inputCls} w-32`}
+            title={t("score.lyric")}
+          />
+        )}
+        {selected && (
           <button
             onClick={() => {
               commit(removeNote(score, selected.lane, selected.s, selected.p));
@@ -453,6 +511,52 @@ function ScoreInner() {
             <option key={`${a}/${b}`} value={`${a},${b}`}>{a}/{b}</option>
           ))}
         </select>
+        <span className="text-sm text-zinc-500 ml-2">⊞</span>
+        <select
+          value={score.perRow ?? 0}
+          onChange={(e) => commit({ ...score, perRow: Number(e.target.value) })}
+          className={inputCls}
+          title={t("score.perRow")}
+        >
+          <option value={0}>{t("score.perRowAuto")}</option>
+          {[2, 3, 4, 6, 8].map((n) => (
+            <option key={n} value={n}>{n}/⏷</option>
+          ))}
+        </select>
+        <span className="text-sm text-zinc-500 ml-2">🔁</span>
+        <button
+          onClick={() => {
+            const bpm = beatsPerMeasure(score.timeSig ?? [4, 4]);
+            setLoopA(cursor.measure * bpm + cursor.beat);
+          }}
+          className={toolBtn(loopA != null)}
+          title={t("score.loopA")}
+        >
+          A
+        </button>
+        <button
+          onClick={() => {
+            const bpm = beatsPerMeasure(score.timeSig ?? [4, 4]);
+            setLoopB(cursor.measure * bpm + cursor.beat);
+          }}
+          className={toolBtn(loopB != null)}
+          title={t("score.loopB")}
+        >
+          B
+        </button>
+        {(loopA != null || loopB != null) && (
+          <button
+            onClick={() => { setLoopA(null); setLoopB(null); }}
+            className={toolBtn(false)}
+            title={t("score.loopClear")}
+          >
+            ✕
+          </button>
+        )}
+        <span className="text-sm text-zinc-500 ml-2">⬇</span>
+        <button onClick={exportMidi} className={toolBtn(false)} title="MIDI (.mid)">🎵</button>
+        <button onClick={exportPng} className={toolBtn(false)} title="PNG">🖼</button>
+        <button onClick={printScore} className={toolBtn(false)} title={t("score.print")}>🖨</button>
         {playing ? (
           <button onClick={stop} className="rounded bg-red-600 px-4 py-2 text-white" title={t("score.stop") + " (Espace)"}>{t("score.stop")}</button>
         ) : (
@@ -535,6 +639,7 @@ function ScoreInner() {
         selected={selected}
         playhead={playhead}
         zoom={zoom}
+        perRowOverride={score.perRow ?? 0}
         onChange={commit}
         onCursor={setCursor}
         onSelect={setSelected}
