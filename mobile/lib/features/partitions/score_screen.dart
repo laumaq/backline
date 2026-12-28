@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -76,6 +77,9 @@ class _ScoreScreenState extends State<ScoreScreen> {
   bool _busy = false;
   String? _error;
   final _player = AudioPlayer();
+  StreamSubscription? _posSub;
+  StreamSubscription? _stateSub;
+  bool _seeking = false;
   bool _playing = false;
 
   @override
@@ -87,6 +91,8 @@ class _ScoreScreenState extends State<ScoreScreen> {
 
   @override
   void dispose() {
+    _posSub?.cancel();
+    _stateSub?.cancel();
     _player.dispose();
     super.dispose();
   }
@@ -147,7 +153,7 @@ class _ScoreScreenState extends State<ScoreScreen> {
     try {
       final bytes = scoreToMidi(_score);
       final dir = await getTemporaryDirectory();
-      final file = File('${dir.path}/partition.mid');
+      final file = File('${dir.path}/partition_${DateTime.now().millisecondsSinceEpoch}.mid');
       await file.writeAsBytes(bytes, flush: true);
       await Share.shareXFiles([XFile(file.path)], text: 'Partition MIDI');
     } catch (e) {
@@ -163,7 +169,7 @@ class _ScoreScreenState extends State<ScoreScreen> {
       final ByteData? data = await img.toByteData(format: ui.ImageByteFormat.png);
       if (data == null) return;
       final dir = await getTemporaryDirectory();
-      final file = File('${dir.path}/partition.png');
+      final file = File('${dir.path}/partition_${DateTime.now().millisecondsSinceEpoch}.png');
       await file.writeAsBytes(data.buffer.asUint8List(), flush: true);
       await Share.shareXFiles([XFile(file.path)], text: 'Partition');
     } catch (e) {
@@ -178,25 +184,29 @@ class _ScoreScreenState extends State<ScoreScreen> {
       final pcm = renderScore(_score);
       final wav = encodeWav(pcm, 44100);
       final dir = await getTemporaryDirectory();
-      final file = File('${dir.path}/score_preview.wav');
+      final file = File('${dir.path}/score_preview_${DateTime.now().millisecondsSinceEpoch}.wav');
       await file.writeAsBytes(wav, flush: true);
       await _player.setAudioSource(AudioSource.uri(Uri.file(file.path)));
       final beatSec = 60 / _score.tempo;
-      _player.positionStream.listen((pos) async {
+      _posSub?.cancel();
+      _posSub = _player.positionStream.listen((pos) async {
         if (!mounted || !_playing) return;
         var beat = pos.inMilliseconds / 1000 / beatSec;
         // boucle A-B : retour au point A quand on dépasse B
         if (_loopA != null && _loopB != null) {
           final a = math.min(_loopA!, _loopB!);
           final b = math.max(_loopA!, _loopB!);
-          if (b > a && beat >= b) {
+          if (b > a && beat >= b && !_seeking) {
+            _seeking = true;
             await _player.seek(Duration(milliseconds: (a * beatSec * 1000).round()));
+            _seeking = false;
             beat = a;
           }
         }
         setState(() => _playhead = beat);
       });
-      _player.playerStateStream.listen((s) {
+      _stateSub?.cancel();
+      _stateSub = _player.playerStateStream.listen((s) {
         if (s.processingState == ProcessingState.completed && mounted) {
           setState(() {
             _playing = false;
@@ -250,8 +260,11 @@ class _ScoreScreenState extends State<ScoreScreen> {
     final y = local0.dy - vm;
     final n = layoutScore(_score);
     final lanes = n.lanes.length;
-    final lane = (lanes == 0 ? 0 : ((y - 12) / (staffH + 34)).floor()).clamp(0, lanes - 1);
-    final laneTop = 12 + lane * (staffH + 34);
+    final sysW0 = width - marginL - marginR;
+    final perRowAll = _score.perRow > 0 ? _score.perRow : math.max(1, (sysW0 / measureMinW).floor()).toInt();
+    final rowsAll = math.max(1, (measureCount(_score) / perRowAll).ceil()).toInt();
+    final lane = (lanes == 0 ? 0 : ((y - 12) / (rowsAll * (staffH + 18))).floor()).clamp(0, lanes - 1);
+    final laneTop = 12 + lane * rowsAll * (staffH + 18);
     final row = math.max(0, ((y - laneTop) / (staffH + 18)).floor());
     final rowTop = laneTop + row * (staffH + 18);
     // autorise le clic au-dessus/dessous de la portée (lignes supplémentaires)
@@ -577,7 +590,12 @@ class _ScoreScreenState extends State<ScoreScreen> {
                 ChoiceChip(
                   label: Text(l.scoreAccNone),
                   selected: _acc == null,
-                  onSelected: (_) => setState(() => _acc = null),
+                  onSelected: (_) => setState(() {
+                    if (_sel != null) {
+                      _commit(updateNote(_score, _sel!.lane, _sel!.s, _sel!.p, clearAcc: true));
+                    }
+                    _acc = null;
+                  }),
                 ),
                 DropdownButton<String>(
                   value: _score.clef,
@@ -1085,6 +1103,5 @@ class _StaffPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _StaffPainter old) =>
-      old.score != score || old.cursor != cursor || old.sel != sel || old.playhead != playhead;
+  bool shouldRepaint(covariant _StaffPainter old) => true;
 }

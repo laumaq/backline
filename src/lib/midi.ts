@@ -49,15 +49,15 @@ function str(s: string): number[] {
 export function scoreToMidi(score: ScoreData): Uint8Array {
   const tracks: number[][] = [];
 
-  score.lanes.forEach((lane, li) => {
+  const lanes = score.lanes.length > 0 ? score.lanes : [{ instrument: "piano" as Instrument, notes: [] }];
+  lanes.forEach((lane, li) => {
     const events: { tick: number; data: number[] }[] = [];
-    let channel = li % 16;
-    if (lane.instrument === "drums") channel = 9;
-    else if (channel === 9) channel = 10;
+    // canaux 0-8 puis 10-15 : le 9 est réservé à la batterie
+    let channel = lane.instrument === "drums" ? 9 : li < 9 ? li : (li + 1) % 16;
     // program change en tick 0
     events.push({ tick: 0, data: [0xc0 | channel, gmProgram(lane.instrument) & 0x7f] });
     if (li === 0) {
-      const micro = Math.round(60000000 / score.tempo);
+      const micro = Math.round(60000000 / Math.max(30, Math.min(300, score.tempo)));
       events.push({ tick: 0, data: [0xff, 0x51, 0x03, (micro >> 16) & 0xff, (micro >> 8) & 0xff, micro & 0xff] });
       const [n, d] = score.timeSig ?? [4, 4];
       const dd = Math.round(Math.log2(d));

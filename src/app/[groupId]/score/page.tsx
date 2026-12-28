@@ -67,6 +67,14 @@ function ScoreInner() {
   const [title, setTitle] = useState("");
   const [score, setScore] = useState<ScoreData>(emptyScore());
   const [cursor, setCursor] = useState<Cursor>({ lane: 0, measure: 0, beat: 0 });
+  const [width, setWidth] = useState(760);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  useEffect(() => {
+    const onResize = () => setWidth(Math.max(320, Math.min(1200, window.innerWidth - 32)));
+    onResize();
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
   const [selected, setSelected] = useState<NoteSelection | null>(null);
   const [clip, setClip] = useState<ScoreNote | null>(null);
   const [rest, setRest] = useState(false);
@@ -82,7 +90,7 @@ function ScoreInner() {
   const [loopB, setLoopB] = useState<number | null>(null);
   const [undoStack, setUndoStack] = useState<ScoreData[]>([]);
   const [redoStack, setRedoStack] = useState<ScoreData[]>([]);
-  const [lane, setLane] = useState(0);
+  const lane = cursor.lane;
   const [dur, setDur] = useState(1);
   const [acc, setAcc] = useState<Accidental | null>(null);
   const [playing, setPlaying] = useState(false);
@@ -117,24 +125,20 @@ function ScoreInner() {
     setSaved(false);
   };
   const undo = () => {
-    setUndoStack((u) => {
-      if (u.length === 0) return u;
-      const prev = u[u.length - 1];
-      setRedoStack((r) => [...r, score]);
-      setScore(prev);
-      setSaved(false);
-      return u.slice(0, -1);
-    });
+    if (undoStack.length === 0) return;
+    const prev = undoStack[undoStack.length - 1];
+    setUndoStack(undoStack.slice(0, -1));
+    setRedoStack([...redoStack, score]);
+    setScore(prev);
+    setSaved(false);
   };
   const redo = () => {
-    setRedoStack((r) => {
-      if (r.length === 0) return r;
-      const next = r[r.length - 1];
-      setUndoStack((u) => [...u, score]);
-      setScore(next);
-      setSaved(false);
-      return r.slice(0, -1);
-    });
+    if (redoStack.length === 0) return;
+    const next = redoStack[redoStack.length - 1];
+    setRedoStack(redoStack.slice(0, -1));
+    setUndoStack([...undoStack, score]);
+    setScore(next);
+    setSaved(false);
   };
 
   const instrLabel = (i: Instrument) =>
@@ -210,7 +214,7 @@ function ScoreInner() {
   };
 
   const exportPng = () => {
-    const cv = document.querySelector<HTMLCanvasElement>("canvas");
+    const cv = canvasRef.current;
     if (!cv) return;
     const a = document.createElement("a");
     a.href = cv.toDataURL("image/png");
@@ -250,6 +254,11 @@ function ScoreInner() {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") {
         e.preventDefault();
         redo();
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        save();
         return;
       }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "c" && selected) {
@@ -369,7 +378,7 @@ function ScoreInner() {
   const addLane = () => {
     setScore((sc) => {
       const lanes: ScoreLane[] = [...sc.lanes, { instrument: "piano", notes: [] }];
-      setLane(lanes.length - 1);
+      setCursor((c) => ({ ...c, lane: lanes.length - 1, measure: 0, beat: 0 }));
       setCursor({ lane: lanes.length - 1, measure: 0, beat: 0 });
       return { ...sc, lanes };
     });
@@ -386,7 +395,7 @@ function ScoreInner() {
 
   const deleteLane = () => {
     setScore((sc) => ({ ...sc, lanes: sc.lanes.filter((_, li) => li !== lane) }));
-    setLane((l) => Math.max(0, l - 1));
+    setCursor((c) => ({ ...c, lane: Math.max(0, c.lane - 1) }));
     setCursor((c) => ({ ...c, lane: Math.max(0, lane - 1) }));
     setSaved(false);
   };
@@ -449,7 +458,7 @@ function ScoreInner() {
               } else setDur(d.d);
             }}
             className={toolBtn(dur === d.d)}
-            title={d.label}
+            title={d.label + " [" + ["1","2","3","4","5"][DURATIONS.indexOf(d)] + "]"}
           >
             {d.glyph}
           </button>
@@ -476,7 +485,7 @@ function ScoreInner() {
               setSelected(null);
             }}
             className="rounded border border-red-500 px-2 py-1 text-sm text-red-500"
-            title={t("score.deleteNote") + " (Backspace)"}
+            title={t("score.deleteNote") + " [Backspace]"}
           >
             🗑 {t("score.deleteNote")}
           </button>
@@ -492,7 +501,7 @@ function ScoreInner() {
               } else setAcc(v);
             }}
             className={toolBtn(acc === a)}
-            title={a === "sharp" ? "♯ (touche #)" : a === "flat" ? "♭ (touche b)" : "♮ (touche n)"}
+            title={a === "sharp" ? "♯ [touche #]" : a === "flat" ? "♭ [touche b]" : "♮ [touche n]"}
           >
             {a === "sharp" ? "♯" : a === "flat" ? "♭" : "♮"}
           </button>
@@ -581,28 +590,28 @@ function ScoreInner() {
         <button onClick={exportPng} className={toolBtn(false)} title="PNG">🖼</button>
         <button onClick={printScore} className={toolBtn(false)} title={t("score.print")}>🖨</button>
         {playing ? (
-          <button onClick={stop} className="rounded bg-red-600 px-4 py-2 text-white" title={t("score.stop") + " (Espace)"}>{t("score.stop")}</button>
+          <button onClick={stop} className="rounded bg-red-600 px-4 py-2 text-white" title={t("score.stop") + " [Espace]"}>{t("score.stop")}</button>
         ) : (
-          <button onClick={play} className="rounded bg-blue-600 px-4 py-2 text-white" title={t("score.play") + " (Espace)"}>{t("score.play")}</button>
+          <button onClick={play} className="rounded bg-blue-600 px-4 py-2 text-white" title={t("score.play") + " [Espace]"}>{t("score.play")}</button>
         )}
         <button
           onClick={() => { setRest((v) => !v); }}
           className={toolBtn(rest)}
-          title={t("score.rest")}
+          title={t("score.rest") + " [r]"}
         >
           𝄽
         </button>
         <button
           onClick={() => setDot((v) => !v)}
           className={toolBtn(dot)}
-          title={t("score.dot")}
+          title={t("score.dot") + " [.]"}
         >
           ·
         </button>
         <button
           onClick={() => setErase((v) => !v)}
           className={toolBtn(erase)}
-          title={t("score.erase")}
+          title={t("score.erase") + " [e]"}
         >
           🧽
         </button>
@@ -662,7 +671,7 @@ function ScoreInner() {
         <button onClick={() => setZoom((z) => Math.min(2, Math.round((z + 0.2) * 10) / 10))} className={toolBtn(false)} title={t("score.zoomIn")}>＋</button>
         <button onClick={undo} disabled={undoStack.length === 0} className="rounded border px-2 py-1 text-sm dark:border-zinc-700 disabled:opacity-40" title="Ctrl+Z">↶</button>
         <button onClick={redo} disabled={redoStack.length === 0} className="rounded border px-2 py-1 text-sm dark:border-zinc-700 disabled:opacity-40" title="Ctrl+Y">↷</button>
-        <button onClick={save} className="rounded border px-4 py-2 dark:border-zinc-700">
+        <button onClick={save} className="rounded border px-4 py-2 dark:border-zinc-700" title={t("score.save") + " - Ctrl+S"}>
           {saved ? t("score.saved") : t("score.save")}
         </button>
       </div>
@@ -672,8 +681,7 @@ function ScoreInner() {
         {score.lanes.map((l, li) => (
           <button
             key={li}
-            onClick={() => { setLane(li); setCursor({ lane: li, measure: 0, beat: 0 }); }}
-            className={toolBtn(li === lane)}
+            onClick={() => setCursor({ lane: li, measure: 0, beat: 0 })}
             title={`${t("score.lane")} ${li + 1}`}
           >
             {li + 1}. {instrLabel(l.instrument)}
@@ -703,7 +711,7 @@ function ScoreInner() {
       {/* portée interactive */}
       <ScoreEditor
         score={score}
-        cursor={{ ...cursor, lane }}
+        cursor={cursor}
         dur={dur}
         acc={acc}
         rest={rest}
@@ -717,6 +725,8 @@ function ScoreInner() {
         playhead={playhead}
         zoom={zoom}
         perRowOverride={score.perRow ?? 0}
+        width={width}
+        canvasRef={canvasRef}
         onChange={commit}
         onCursor={setCursor}
         onSelect={setSelected}

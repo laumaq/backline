@@ -114,7 +114,7 @@ export function layoutScore(score: ScoreData): NotationData {
       for (let m = 0; m < count; m++) {
         const start = m * beatsPerMeasure;
         const notes = sorted
-          .filter((n) => n.s >= start && n.s < start + beatsPerMeasure)
+          .filter((n) => n.s >= start - 1e-6 && n.s < start + beatsPerMeasure - 1e-6)
           .map((n) => {
             const eff = effectiveBeats(n);
             const dur = notationDuration(n.d);
@@ -223,8 +223,10 @@ export function insertNoteAt(
   const lane = lanes[cursor.lane];
   if (!lane) return { score, cursor };
   const rest = !!opts.rest;
+  // hauteur effectivement stockée (l'altération décale p)
+  const pStored = acc === "sharp" ? p + 1 : acc === "flat" ? p - 1 : p;
   const i = lane.notes.findIndex(
-    (n) => Math.abs(n.s - s) < 1e-6 && n.p === p && !!n.rest === rest
+    (n) => Math.abs(n.s - s) < 1e-6 && n.p === pStored && !!n.rest === rest
   );
   if (i >= 0) {
     lane.notes.splice(i, 1); // re-clic = suppression
@@ -247,13 +249,13 @@ export function insertNoteAt(
     });
     lane.notes.sort((a, b) => a.s - b.s || a.p - b.p);
   }
-  let beat = cursor.beat + dur * (opts.dot ? 1.5 : 1);
+  let beat = cursor.beat + effectiveBeats({ p, s, d: dur, v: 0.9, ...(opts.dot ? { dot: true } : {}), ...(opts.tuplet ? { tuplet: opts.tuplet } : {}) });
   let measure = cursor.measure;
   while (beat >= bpm - 1e-9) {
     beat -= bpm;
     measure += 1;
   }
-  return { score: { ...score, lanes }, cursor: { lane: cursor.lane, measure, beat } };
+  return { score: { ...score, lanes, perRow: score.perRow }, cursor: { lane: cursor.lane, measure, beat } };
 }
 
 /**
@@ -291,8 +293,7 @@ export function hitNote(
   let best: { s: number; p: number } | null = null;
   let bestDist = Infinity;
   for (const n of l.notes) {
-    if (n.rest) continue;
-    const step = pitchToStep(n.p, score.keySig ?? 0);
+    const step = n.rest ? 0 : pitchToStep(n.p, score.keySig ?? 0);
     if (Math.abs(step - stepRaw) > 1) continue;
     // tolérance stricte : la moitié gauche de l'espace entre deux temps
     // appartient à la note (sélection), la moitié droite insère à droite
@@ -313,7 +314,7 @@ export function hitNote(
 export function pasteNoteAt(
   score: ScoreData,
   cursor: Cursor,
-  note: { p: number; d: number; v: number; acc?: Accidental | null; rest?: boolean; dot?: boolean }
+  note: ScoreNote
 ): { score: ScoreData; cursor: Cursor } {
   const bpm = beatsPerMeasure(score.timeSig ?? [4, 4]);
   const s = cursor.measure * bpm + cursor.beat;
@@ -328,6 +329,11 @@ export function pasteNoteAt(
     ...(note.acc ? { acc: note.acc } : {}),
     ...(note.rest ? { rest: true } : {}),
     ...(note.dot ? { dot: true } : {}),
+    ...(note.lyric ? { lyric: note.lyric } : {}),
+    ...(note.tie ? { tie: true } : {}),
+    ...(note.slur ? { slur: true } : {}),
+    ...(note.tuplet ? { tuplet: note.tuplet } : {}),
+    ...(note.dyn ? { dyn: note.dyn } : {}),
   });
   lane.notes.sort((a, b) => a.s - b.s || a.p - b.p);
   let beat = cursor.beat + effectiveBeats(note as ScoreNote);
@@ -336,7 +342,7 @@ export function pasteNoteAt(
     beat -= bpm;
     measure += 1;
   }
-  return { score: { ...score, lanes }, cursor: { lane: cursor.lane, measure, beat } };
+  return { score: { ...score, lanes, perRow: score.perRow }, cursor: { lane: cursor.lane, measure, beat } };
 }
 
 /** Note exacte à une position (mesure, temps, step), ou null. */
@@ -351,7 +357,8 @@ export function noteAt(
   const lane = score.lanes[cursor.lane];
   if (!lane) return null;
   for (const n of lane.notes) {
-    if (Math.abs(n.s - s) < 1e-6 && n.p === p) return n;
+    // match si hauteur diatonique = step (l'altération n'est que l'affichage/son)
+    if (Math.abs(n.s - s) < 1e-6 && Math.abs(n.p - p) <= 1 && !n.rest) return n;
   }
   return null;
 }
@@ -376,7 +383,7 @@ export function updateNote(
   lane: number,
   s: number,
   p: number,
-  patch: { d?: number; acc?: Accidental | null; p?: number; lyric?: string | null; tie?: boolean; slur?: boolean; tuplet?: number | null; dyn?: string | null }
+  patch: { d?: number; acc?: Accidental | null; p?: number; lyric?: string | null; tie?: boolean; slur?: boolean; tuplet?: number | null; dyn?: string | null; dot?: boolean; rest?: boolean }
 ): ScoreData {
   const lanes = score.lanes.map((l) => ({ ...l, notes: [...l.notes] }));
   const l = lanes[lane];
@@ -391,6 +398,8 @@ export function updateNote(
       if (patch.slur !== undefined) n.slur = patch.slur || undefined;
       if (patch.tuplet !== undefined) n.tuplet = patch.tuplet ?? undefined;
       if (patch.dyn !== undefined) n.dyn = patch.dyn ?? undefined;
+      if (patch.dot !== undefined) n.dot = patch.dot || undefined;
+      if (patch.rest !== undefined) n.rest = patch.rest || undefined;
     }
   }
   return { ...score, lanes };

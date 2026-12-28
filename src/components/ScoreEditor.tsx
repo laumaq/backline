@@ -72,6 +72,7 @@ export default function ScoreEditor({
   onChange,
   onCursor,
   onSelect,
+  canvasRef,
 }: {
   score: ScoreData;
   cursor: Cursor;
@@ -90,6 +91,7 @@ export default function ScoreEditor({
   zoom?: number;
   width?: number;
   onChange: (s: ScoreData) => void;
+  canvasRef?: React.RefObject<HTMLCanvasElement | null>;
   onCursor: (c: Cursor) => void;
   onSelect: (sel: NoteSelection | null) => void;
 }) {
@@ -107,11 +109,16 @@ export default function ScoreEditor({
     const y = ((e.clientY - rect.top) * (cv.height / rect.height)) / zoom; // VM soustrait dans rowTop
     const n = layoutScore(score);
     const lanes = n.lanes.length;
+    const measures0 = measureCount(score);
+    const sysWidth0 = width - MARGIN_L - MARGIN_R;
+    const perRow0 = effPerRow(sysWidth0, perRowOverride);
+    const rowsAll = Math.max(1, Math.ceil(measures0 / perRow0));
+    // même empilement que le rendu : lane li à VM+12 + li*rows*(STAFF_H+18)
     const lane = Math.min(
-      Math.max(0, Math.floor((y - 12) / (STAFF_H + 34))),
+      Math.max(0, Math.floor((y - VM - 12) / (rowsAll * (STAFF_H + 18)))),
       Math.max(0, lanes - 1)
     );
-    const laneTop = VM + 12 + lane * (STAFF_H + 34);
+    const laneTop = VM + 12 + lane * rowsAll * (STAFF_H + 18);
     const rowH = STAFF_H + 18;
     const row = Math.max(0, Math.floor((y - laneTop) / rowH));
     const rowTop = laneTop + row * rowH;
@@ -126,6 +133,7 @@ export default function ScoreEditor({
     const m0 = row * perRow;
     const mi = Math.max(0, Math.min(perRow - 1, Math.floor((x - MARGIN_L) / measureW)));
     const measure = m0 + mi;
+    if (measure >= measures) return;
     // zone réservée de la 1re mesure (clé + armure + chiffrage) : pas de note ici
     const pad = lane === 0 && row === 0 && mi === 0 ? FIRST_MEASURE_PAD : PAD_X;
     if (lane === 0 && row === 0 && mi === 0 && x < MARGIN_L + FIRST_MEASURE_PAD) return;
@@ -136,10 +144,12 @@ export default function ScoreEditor({
     const cur: Cursor = { lane, measure, beat };
     // note proche du clic (tolérance) -> sélection, sinon insertion
     const hit = hitNote(score, lane, measure, beatRaw, step, dur, dot);
-    if (erase && hit) {
-      onSelect(null);
-      onChange(removeNote(score, lane, hit.s, hit.p));
-      return;
+    if (erase) {
+      if (hit) {
+        onSelect(null);
+        onChange(removeNote(score, lane, hit.s, hit.p));
+      }
+      return; // mode gomme : jamais d'insertion
     }
     if (hit) {
       onSelect(
@@ -165,7 +175,10 @@ export default function ScoreEditor({
   return (
     <div className="overflow-auto rounded-lg border dark:border-zinc-800 bg-[#161310]">
       <canvas
-        ref={ref}
+        ref={(el) => {
+          ref.current = el;
+          if (canvasRef) canvasRef.current = el;
+        }}
         width={width * zoom}
         height={height * zoom}
         style={{ width: width * zoom, height: height * zoom }}
@@ -196,6 +209,8 @@ function drawScore(
   const rows = Math.max(1, Math.ceil(measures / perRow));
   ctx.setTransform(zoom, 0, 0, zoom, 0, VM * zoom);
   ctx.clearRect(0, -VM, width, cv.height / zoom);
+  ctx.fillStyle = "#161310"; // fond opaque (export PNG lisible)
+  ctx.fillRect(0, -VM, width, cv.height / zoom + 2 * VM);
   ctx.strokeStyle = "#cfc6b8";
   ctx.fillStyle = "#cfc6b8";
   ctx.lineWidth = 1;
@@ -315,7 +330,7 @@ function drawScore(
   if (cursor.lane < n.lanes.length) {
     const row = Math.floor(cursor.measure / perRow);
     const mi = cursor.measure % perRow;
-    const pad = cursor.measure === 0 && mi === 0 ? FIRST_MEASURE_PAD : PAD_X;
+    const pad = cursor.lane === 0 && cursor.measure === 0 && mi === 0 ? FIRST_MEASURE_PAD : PAD_X;
     const cx = MARGIN_L + mi * measureW + pad + (cursor.beat / bpm) * (measureW - pad - PAD_X);
     const cy = 12 + cursor.lane * rows * (STAFF_H + 18) + row * (STAFF_H + 18);
     ctx.strokeStyle = "#FFB224";
@@ -333,7 +348,7 @@ function drawScore(
     const beat = playhead - measure * bpm;
     const row = Math.floor(measure / perRow);
     const mi = measure % perRow;
-    const pad = measure === 0 && mi === 0 ? FIRST_MEASURE_PAD : PAD_X;
+    const pad = measure === 0 && mi === 0 ? FIRST_MEASURE_PAD : PAD_X; // le pad ne vaut que pour la 1re mesure (x identique sur toutes les portées)
     const cx = MARGIN_L + mi * measureW + pad + (beat / bpm) * (measureW - pad - PAD_X);
     for (let li = 0; li < n.lanes.length; li++) {
       const cy = 12 + li * rows * (STAFF_H + 18) + row * (STAFF_H + 18);

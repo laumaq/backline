@@ -288,7 +288,8 @@ int _max(int a, int b) => a > b ? a : b;
       .toList();
   if (cursor.lane >= lanes.length) return (score: score, cursor: cursor);
   final lane = lanes[cursor.lane];
-  final i = lane.notes.indexWhere((n) => (n.s - s).abs() < 1e-6 && n.p == pitch && n.rest == rest);
+  final pStored = acc == 'sharp' ? pitch + 1 : acc == 'flat' ? pitch - 1 : pitch;
+  final i = lane.notes.indexWhere((n) => (n.s - s).abs() < 1e-6 && n.p == pStored && n.rest == rest);
   if (i >= 0) {
     lane.notes.removeAt(i);
   } else {
@@ -317,9 +318,11 @@ int _max(int a, int b) => a > b ? a : b;
   final lanes = score.lanes
       .map((l) => ScoreLane(instrument: l.instrument, notes: [...l.notes]))
       .toList();
+  if (cursor.lane >= lanes.length) return (score: score, cursor: cursor);
   final lane = lanes[cursor.lane];
-  if (lanes.isEmpty) return (score: score, cursor: cursor);
-  lane.notes.add(ScoreNote(p: note.p, s: s, d: note.d, v: note.v, acc: note.acc, rest: note.rest, dot: note.dot));
+  lane.notes.add(ScoreNote(
+      p: note.p, s: s, d: note.d, v: note.v, acc: note.acc, rest: note.rest, dot: note.dot,
+      lyric: note.lyric, tie: note.tie, slur: note.slur, tuplet: note.tuplet, dyn: note.dyn));
   lane.notes.sort((a, b) => a.s.compareTo(b.s) == 0 ? a.p.compareTo(b.p) : a.s.compareTo(b.s));
   var beat = cursor.beat + effectiveBeats(note);
   var measure = cursor.measure;
@@ -340,7 +343,7 @@ ScoreNote? noteAt(ScoreData score, Cursor cursor, int step) {
   final lane = score.lanes[cursor.lane];
   if (lane == null) return null;
   for (final n in lane.notes) {
-    if ((n.s - s).abs() < 1e-6 && n.p == p) return n;
+    if ((n.s - s).abs() < 1e-6 && !n.rest && (n.p - p).abs() <= 1) return n;
   }
   return null;
 }
@@ -355,7 +358,7 @@ ScoreData removeNote(ScoreData score, int lane, double s, int p) {
       tempo: score.tempo, clef: score.clef, keySig: score.keySig, timeSig: score.timeSig, lanes: lanes);
 }
 
-ScoreData updateNote(ScoreData score, int lane, double s, int p, {double? d, String? acc, int? pNew, String? lyric, bool clearLyric = false, bool? tie, bool? slur, int? tuplet, bool clearTuplet = false, String? dyn, bool clearDyn = false}) {
+ScoreData updateNote(ScoreData score, int lane, double s, int p, {double? d, String? acc, bool clearAcc = false, int? pNew, String? lyric, bool clearLyric = false, bool? tie, bool? slur, int? tuplet, bool clearTuplet = false, String? dyn, bool clearDyn = false}) {
   final lanes = score.lanes
       .map((l) => ScoreLane(instrument: l.instrument, notes: [...l.notes]))
       .toList();
@@ -368,7 +371,7 @@ ScoreData updateNote(ScoreData score, int lane, double s, int p, {double? d, Str
         s: n.s,
         d: d ?? n.d,
         v: n.v,
-        acc: acc ?? n.acc,
+        acc: clearAcc ? null : (acc ?? n.acc),
         rest: n.rest,
         dot: n.dot,
         lyric: clearLyric ? null : (lyric ?? n.lyric),

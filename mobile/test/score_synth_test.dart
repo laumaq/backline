@@ -173,6 +173,32 @@ void notationTests() {
       expect(m0.dyn, 'f');
     });
 
+    test('pasteNoteAt : garde lane invalide + copie tous les champs', () {
+      final sc = ScoreData(lanes: [
+        ScoreLane(instrument: 'piano', notes: [
+          const ScoreNote(p: 64, s: 0, d: 1, v: 1, lyric: 'a', tie: true, tuplet: 3, dyn: 'f'),
+        ]),
+      ]);
+      // lane invalide -> aucun crash, score inchangé
+      final bad = pasteNoteAt(sc, const Cursor(lane: 9, measure: 0, beat: 0), sc.lanes[0].notes[0]);
+      expect(bad.score.lanes[0].notes.length, 1);
+      final r = pasteNoteAt(sc, const Cursor(lane: 0, measure: 0, beat: 2), sc.lanes[0].notes[0]);
+      final n = r.score.lanes[0].notes[1];
+      expect(n.s, 2);
+      expect(n.lyric, 'a');
+      expect(n.tie, isTrue);
+      expect(n.tuplet, 3);
+      expect(n.dyn, 'f');
+    });
+
+    test('updateNote : clearAcc efface l\'altération', () {
+      final sc = ScoreData(lanes: [
+        ScoreLane(instrument: 'piano', notes: [const ScoreNote(p: 65, s: 0, d: 1, v: 1, acc: 'sharp')]),
+      ]);
+      final s2 = updateNote(sc, 0, 0, 65, clearAcc: true);
+      expect(s2.lanes[0].notes[0].acc, isNull);
+    });
+
     test('snapBeat : 4/4 noires -> temps entiers, clamp fin de mesure', () {
       expect(snapBeat(0.2, 1, 4), 0);
       expect(snapBeat(0.6, 1, 4), 1);
