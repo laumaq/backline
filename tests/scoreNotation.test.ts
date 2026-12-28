@@ -9,6 +9,7 @@ import {
   layoutScore,
   noteAt,
   notationDuration,
+  pasteNoteAt,
   removeNote,
   snapBeat,
   stepToPitch,
@@ -196,3 +197,16 @@ function pitchStepOf(p: number): number {
     ? [ -2, -1, 0, 1, 2, 3, 4 ][[60, 62, 64, 65, 67, 69, 71].indexOf(p)]
     : 0;
 }
+
+test("pasteNoteAt : colle une copie au curseur et avance", () => {
+  const s = emptyScore(120);
+  s.lanes.push({ instrument: "piano", notes: [{ p: 64, s: 0, d: 1, v: 0.9, acc: "sharp", dot: true }] });
+  const r = pasteNoteAt(s, { lane: 0, measure: 0, beat: 2 }, s.lanes[0].notes[0]);
+  const notes = r.score.lanes[0].notes;
+  assert.equal(notes.length, 2);
+  assert.equal(notes[1].s, 2);
+  assert.equal(notes[1].p, 64);
+  assert.equal(notes[1].acc, "sharp");
+  assert.equal(notes[1].dot, true);
+  assert.equal(r.cursor.beat, 3.5); // 2 + 1.5 (pointée)
+});

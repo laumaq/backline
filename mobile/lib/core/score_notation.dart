@@ -291,6 +291,29 @@ int _max(int a, int b) => a > b ? a : b;
 }
 
 /// Note exacte à une position (mesure, temps, step), ou null.
+/// Colle une copie d'une note à la position du curseur, avance le curseur de sa durée.
+({ScoreData score, Cursor cursor}) pasteNoteAt(ScoreData score, Cursor cursor, ScoreNote note) {
+  final bpm = beatsPerMeasure(score.timeSig);
+  final s = cursor.measure * bpm + cursor.beat;
+  final lanes = score.lanes
+      .map((l) => ScoreLane(instrument: l.instrument, notes: [...l.notes]))
+      .toList();
+  final lane = lanes[cursor.lane];
+  if (lanes.isEmpty) return (score: score, cursor: cursor);
+  lane.notes.add(ScoreNote(p: note.p, s: s, d: note.d, v: note.v, acc: note.acc, rest: note.rest, dot: note.dot));
+  lane.notes.sort((a, b) => a.s.compareTo(b.s) == 0 ? a.p.compareTo(b.p) : a.s.compareTo(b.s));
+  var beat = cursor.beat + effectiveBeats(note);
+  var measure = cursor.measure;
+  while (beat >= bpm - 1e-9) {
+    beat -= bpm;
+    measure += 1;
+  }
+  return (
+    score: ScoreData(tempo: score.tempo, clef: score.clef, keySig: score.keySig, timeSig: score.timeSig, lanes: lanes),
+    cursor: Cursor(lane: cursor.lane, measure: measure, beat: beat),
+  );
+}
+
 ScoreNote? noteAt(ScoreData score, Cursor cursor, int step) {
   final bpm = beatsPerMeasure(score.timeSig);
   final s = cursor.measure * bpm + cursor.beat;

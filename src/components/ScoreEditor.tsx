@@ -30,6 +30,7 @@ const STAFF_H = LINE_GAP * 4;
 const MARGIN_L = 46;
 const MARGIN_R = 12;
 const MEASURE_MIN_W = 90;
+const VM = 130; // marge verticale (place au-dessus/en-dessous des portées)
 const PAD_X = 8;
 
 const SHARP_POS_TREBLE = [8, 5, 9, 6, 3, 7, 4];
@@ -89,18 +90,18 @@ export default function ScoreEditor({
     const cv = e.currentTarget;
     const rect = cv.getBoundingClientRect();
     const x = ((e.clientX - rect.left) * (cv.width / rect.width)) / zoom;
-    const y = ((e.clientY - rect.top) * (cv.height / rect.height)) / zoom;
+    const y = ((e.clientY - rect.top) * (cv.height / rect.height)) / zoom; // VM soustrait dans rowTop
     const n = layoutScore(score);
     const lanes = n.lanes.length;
     const lane = Math.min(
       Math.max(0, Math.floor((y - 12) / (STAFF_H + 34))),
       Math.max(0, lanes - 1)
     );
-    const laneTop = 12 + lane * (STAFF_H + 34);
+    const laneTop = VM + 12 + lane * (STAFF_H + 34);
     const rowH = STAFF_H + 18;
     const row = Math.max(0, Math.floor((y - laneTop) / rowH));
     const rowTop = laneTop + row * rowH;
-    const step = Math.max(-24, Math.min(28, Math.round((STAFF_H - (y - rowTop)) / (LINE_GAP / 2))));
+    const step = Math.max(-26, Math.min(34, Math.round((STAFF_H - (y - VM - rowTop)) / (LINE_GAP / 2))));
     const bpm = beatsPerMeasure(n.timeSig);
     const sysWidth = width - MARGIN_L - MARGIN_R;
     const perRow = Math.max(1, Math.floor(sysWidth / MEASURE_MIN_W));
@@ -112,9 +113,10 @@ export default function ScoreEditor({
     const mi = Math.max(0, Math.min(perRow - 1, Math.floor((x - MARGIN_L) / measureW)));
     const measure = m0 + mi;
     // zone réservée de la 1re mesure (clé + armure + chiffrage) : pas de note ici
+    const pad = lane === 0 && row === 0 && mi === 0 ? FIRST_MEASURE_PAD : PAD_X;
     if (lane === 0 && row === 0 && mi === 0 && x < MARGIN_L + FIRST_MEASURE_PAD) return;
     const beatRaw =
-      ((x - MARGIN_L - mi * measureW - PAD_X) / Math.max(20, measureW - 2 * PAD_X)) * bpm;
+      ((x - MARGIN_L - mi * measureW - pad) / Math.max(20, measureW - pad - PAD_X)) * bpm;
     // aimantage sur la grille de la durée choisie (4 noires -> temps 0,1,2,3)
     const beat = snapBeat(beatRaw, dur, bpm, dot);
     const cur: Cursor = { lane, measure, beat };
@@ -144,7 +146,7 @@ export default function ScoreEditor({
   const sysWidth = width - MARGIN_L - MARGIN_R;
   const perRow = Math.max(1, Math.floor(sysWidth / MEASURE_MIN_W));
   const rowsPerLane = Math.max(1, Math.ceil(measures / perRow));
-  const height = Math.max(1, n.lanes.length) * rowsPerLane * (STAFF_H + 18) + 24;
+  const height = Math.max(1, n.lanes.length) * rowsPerLane * (STAFF_H + 18) + 24 + 2 * VM;
 
   return (
     <div className="overflow-auto rounded-lg border dark:border-zinc-800 bg-[#161310]">
@@ -177,8 +179,8 @@ function drawScore(
   const perRow = Math.max(1, Math.floor(sysWidth / MEASURE_MIN_W));
   const measureW = sysWidth / perRow;
   const rows = Math.max(1, Math.ceil(measures / perRow));
-  ctx.setTransform(zoom, 0, 0, zoom, 0, 0);
-  ctx.clearRect(0, 0, width, cv.height / zoom);
+  ctx.setTransform(zoom, 0, 0, zoom, 0, VM * zoom);
+  ctx.clearRect(0, -VM, width, cv.height / zoom);
   ctx.strokeStyle = "#cfc6b8";
   ctx.fillStyle = "#cfc6b8";
   ctx.lineWidth = 1;

@@ -16,6 +16,7 @@ const double staffH = lineGap * 4;
 const double marginL = 46;
 const double marginR = 12;
 const double measureMinW = 90;
+const double vm = 130; // marge verticale au-dessus/en-dessous des portées
 
 const List<double> durations = [4, 2, 1, 0.5, 0.25];
 const List<String> durationGlyphs = ['𝅝', '𝅗𝅥', '𝅘𝅥', '𝅘𝅥𝅮', '𝅘𝅥𝅯'];
@@ -52,6 +53,7 @@ class _ScoreScreenState extends State<ScoreScreen> {
   double _dur = 1;
   String? _acc;
   ({int lane, double s, int p})? _sel;
+  ScoreNote? _clip;
   bool _rest = false;
   bool _dot = false;
   bool _erase = false;
@@ -194,14 +196,15 @@ class _ScoreScreenState extends State<ScoreScreen> {
 
   void _onTap(Offset local, double width) {
     final local0 = local / _zoom;
+    final y = local0.dy - vm;
     final n = layoutScore(_score);
     final lanes = n.lanes.length;
-    final lane = (lanes == 0 ? 0 : ((local0.dy - 12) / (staffH + 34)).floor()).clamp(0, lanes - 1);
+    final lane = (lanes == 0 ? 0 : ((y - 12) / (staffH + 34)).floor()).clamp(0, lanes - 1);
     final laneTop = 12 + lane * (staffH + 34);
-    final row = math.max(0, ((local0.dy - laneTop) / (staffH + 18)).floor());
+    final row = math.max(0, ((y - laneTop) / (staffH + 18)).floor());
     final rowTop = laneTop + row * (staffH + 18);
     // autorise le clic au-dessus/dessous de la portée (lignes supplémentaires)
-    final step = (((staffH - (local0.dy - rowTop)) / (lineGap / 2)).round()).clamp(-24, 28);
+    final step = (((staffH - (y - rowTop)) / (lineGap / 2)).round()).clamp(-26, 34);
     final bpm = beatsPerMeasure(n.timeSig);
     final sysWidth = width - marginL - marginR;
     final perRow = math.max(1, (sysWidth / measureMinW).floor()).toInt();
@@ -213,8 +216,9 @@ class _ScoreScreenState extends State<ScoreScreen> {
     final mi = ((local0.dx - marginL) / measureW).floor().clamp(0, perRow - 1).toInt();
     final measure = m0 + mi;
     // zone réservée de la 1re mesure (clé + armure + chiffrage) : pas de note ici
+    final pad = (lane == 0 && row == 0 && mi == 0) ? firstMeasurePad.toDouble() : 8.0;
     if (lane == 0 && row == 0 && mi == 0 && local0.dx < marginL + firstMeasurePad) return;
-    final beatRaw = ((local0.dx - marginL - mi * measureW - 8) / math.max(20.0, measureW - 16)) * bpm;
+    final beatRaw = ((local0.dx - marginL - mi * measureW - pad) / math.max(20.0, measureW - pad - 8)) * bpm;
     // aimantage sur la grille de la durée choisie (4 noires -> temps 0,1,2,3)
     final beat = snapBeat(beatRaw, _dur, bpm, dot: _dot);
     final cur = Cursor(lane: lane, measure: measure, beat: beat);
@@ -343,6 +347,61 @@ class _ScoreScreenState extends State<ScoreScreen> {
                   onPressed: () => setState(() => _zoom = math.min(2.0, _zoom + 0.2)),
                   icon: const Icon(Icons.zoom_in),
                 )),
+                Tooltip(
+                  message: 'Trou : avancer le curseur d\'une durée (Tab)',
+                  child: IconButton(
+                    icon: const Icon(Icons.skip_next),
+                    onPressed: () => setState(() {
+                      final bpm = beatsPerMeasure(_score.timeSig);
+                      var beat = _cursor.beat + _dur * (_dot ? 1.5 : 1);
+                      var measure = _cursor.measure;
+                      while (beat >= bpm - 1e-9) {
+                        beat -= bpm;
+                        measure += 1;
+                      }
+                      _cursor = Cursor(lane: _cursor.lane, measure: measure, beat: beat);
+                    }),
+                  ),
+                ),
+                if (_sel != null)
+                  Tooltip(
+                    message: 'Copier la note (Ctrl+C)',
+                    child: IconButton(
+                      icon: const Icon(Icons.copy),
+                      onPressed: () => setState(() {
+                        _clip = _score.lanes[_sel!.lane].notes.firstWhere(
+                            (n) => (n.s - _sel!.s).abs() < 1e-6 && n.p == _sel!.p);
+                      }),
+                    ),
+                  ),
+                if (_clip != null)
+                  Tooltip(
+                    message: 'Coller au curseur (Ctrl+V)',
+                    child: IconButton(
+                      icon: const Icon(Icons.paste),
+                      onPressed: () => setState(() {
+                        final r = pasteNoteAt(_score, _cursor, _clip!);
+                        _commit(r.score);
+                        _cursor = r.cursor;
+                        _sel = null;
+                      }),
+                    ),
+                  ),
+                if (_sel != null)
+                  Tooltip(
+                    message: 'Dupliquer la note juste après (Ctrl+D)',
+                    child: IconButton(
+                      icon: const Icon(Icons.content_copy),
+                      onPressed: () => setState(() {
+                        final n = _score.lanes[_sel!.lane].notes.firstWhere(
+                            (x) => (x.s - _sel!.s).abs() < 1e-6 && x.p == _sel!.p);
+                        final bpm = beatsPerMeasure(_score.timeSig);
+                        final sAbs = _sel!.s + effectiveBeats(n);
+                        final r = pasteNoteAt(_score, Cursor(lane: _sel!.lane, measure: (sAbs / bpm).floor(), beat: sAbs % bpm), n);
+                        _commit(r.score);
+                      }),
+                    ),
+                  ),
                 if (_sel != null) ...[
                   Tooltip(
                     message: 'Monter la note (degré +1)',
@@ -528,7 +587,8 @@ class _ScoreScreenState extends State<ScoreScreen> {
     final sysWidth = width - marginL - marginR;
     final perRow = math.max(1, (sysWidth / measureMinW).floor()).toInt();
     final rows = math.max(1, (measureCount(_score) / perRow).ceil()).toInt();
-    return math.max(1, layoutScore(_score).lanes.length) * rows * (staffH + 18) + 24;
+
+    return math.max(1, layoutScore(_score).lanes.length) * rows * (staffH + 18) + 24 + 2 * vm;
   }
 }
 
@@ -544,6 +604,7 @@ class _StaffPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     canvas.scale(zoom);
+    canvas.translate(0, vm);
     final n = layoutScore(score);
     final measures = measureCount(score);
     final sysWidth = width - marginL - marginR;

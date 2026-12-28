@@ -292,6 +292,39 @@ export function hitNote(
   return best;
 }
 
+/**
+ * Colle une copie d'une note existante à la position du curseur,
+ * puis avance le curseur de sa durée effective.
+ */
+export function pasteNoteAt(
+  score: ScoreData,
+  cursor: Cursor,
+  note: { p: number; d: number; v: number; acc?: Accidental | null; rest?: boolean; dot?: boolean }
+): { score: ScoreData; cursor: Cursor } {
+  const bpm = beatsPerMeasure(score.timeSig ?? [4, 4]);
+  const s = cursor.measure * bpm + cursor.beat;
+  const lanes = score.lanes.map((l) => ({ ...l, notes: [...l.notes] }));
+  const lane = lanes[cursor.lane];
+  if (!lane) return { score, cursor };
+  lane.notes.push({
+    p: note.p,
+    s,
+    d: note.d,
+    v: note.v,
+    ...(note.acc ? { acc: note.acc } : {}),
+    ...(note.rest ? { rest: true } : {}),
+    ...(note.dot ? { dot: true } : {}),
+  });
+  lane.notes.sort((a, b) => a.s - b.s || a.p - b.p);
+  let beat = cursor.beat + effectiveBeats(note as ScoreNote);
+  let measure = cursor.measure;
+  while (beat >= bpm - 1e-9) {
+    beat -= bpm;
+    measure += 1;
+  }
+  return { score: { ...score, lanes }, cursor: { lane: cursor.lane, measure, beat } };
+}
+
 /** Note exacte à une position (mesure, temps, step), ou null. */
 export function noteAt(
   score: ScoreData,

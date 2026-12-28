@@ -17,10 +17,14 @@ import {
   renderScore,
   type Accidental,
   type Instrument,
+  effectiveBeats,
   type ScoreData,
   type ScoreLane,
+  type ScoreNote,
 } from "@/lib/score";
 import {
+  beatsPerMeasure,
+  pasteNoteAt,
   pitchToStep,
   removeNote,
   stepToPitch,
@@ -63,6 +67,7 @@ function ScoreInner() {
   const [score, setScore] = useState<ScoreData>(emptyScore());
   const [cursor, setCursor] = useState<Cursor>({ lane: 0, measure: 0, beat: 0 });
   const [selected, setSelected] = useState<NoteSelection | null>(null);
+  const [clip, setClip] = useState<ScoreNote | null>(null);
   const [rest, setRest] = useState(false);
   const [dot, setDot] = useState(false);
   const [erase, setErase] = useState(false);
@@ -198,6 +203,47 @@ function ScoreInner() {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") {
         e.preventDefault();
         redo();
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "c" && selected) {
+        e.preventDefault();
+        const n = score.lanes[selected.lane]?.notes.find(
+          (x) => Math.abs(x.s - selected.s) < 1e-6 && x.p === selected.p
+        );
+        if (n) setClip(n);
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "v" && clip) {
+        e.preventDefault();
+        const r = pasteNoteAt(score, cursor, clip);
+        commit(r.score);
+        setCursor(r.cursor);
+        setSelected(null);
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "d" && selected) {
+        e.preventDefault();
+        const n = score.lanes[selected.lane]?.notes.find(
+          (x) => Math.abs(x.s - selected.s) < 1e-6 && x.p === selected.p
+        );
+        if (n) {
+          const bpm = beatsPerMeasure(score.timeSig ?? [4, 4]);
+          const sAbs = selected.s + effectiveBeats(n);
+          const r = pasteNoteAt(score, { lane: selected.lane, measure: Math.floor(sAbs / bpm), beat: sAbs % bpm }, n);
+          commit(r.score);
+        }
+        return;
+      }
+      if (e.key === "Tab") {
+        // trou : avance le curseur d'une durée sans rien écrire
+        e.preventDefault();
+        setCursor((c) => {
+          const bpm = beatsPerMeasure(score.timeSig ?? [4, 4]);
+          let beat = c.beat + dur * (dot ? 1.5 : 1);
+          let measure = c.measure;
+          while (beat >= bpm) { beat -= bpm; measure += 1; }
+          return { ...c, measure, beat };
+        });
         return;
       }
       if (e.key === " ") {
