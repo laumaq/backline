@@ -100,7 +100,7 @@ export default function ScoreEditor({
     const rowH = STAFF_H + 18;
     const row = Math.max(0, Math.floor((y - laneTop) / rowH));
     const rowTop = laneTop + row * rowH;
-    const step = Math.max(-12, Math.min(20, Math.round((STAFF_H - (y - rowTop)) / (LINE_GAP / 2))));
+    const step = Math.max(-24, Math.min(28, Math.round((STAFF_H - (y - rowTop)) / (LINE_GAP / 2))));
     const bpm = beatsPerMeasure(n.timeSig);
     const sysWidth = width - MARGIN_L - MARGIN_R;
     const perRow = Math.max(1, Math.floor(sysWidth / MEASURE_MIN_W));
@@ -111,6 +111,8 @@ export default function ScoreEditor({
     const m0 = row * perRow;
     const mi = Math.max(0, Math.min(perRow - 1, Math.floor((x - MARGIN_L) / measureW)));
     const measure = m0 + mi;
+    // zone réservée de la 1re mesure (clé + armure + chiffrage) : pas de note ici
+    if (lane === 0 && row === 0 && mi === 0 && x < MARGIN_L + FIRST_MEASURE_PAD) return;
     const beatRaw =
       ((x - MARGIN_L - mi * measureW - PAD_X) / Math.max(20, measureW - 2 * PAD_X)) * bpm;
     // aimantage sur la grille de la durée choisie (4 noires -> temps 0,1,2,3)

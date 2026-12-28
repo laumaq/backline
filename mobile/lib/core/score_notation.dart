@@ -172,7 +172,7 @@ int pitchToStep(int pitch, int keySig) {
   final k = keySigInfo(keySig);
   var best = 0;
   var bestDist = 1 << 30;
-  for (var step = -20; step <= 24; step++) {
+  for (var step = -30; step <= 34; step++) {
     final abs = 30 + step;
     final octave = abs ~/ 7;
     final letter = abs % 7;
@@ -211,7 +211,6 @@ double snapBeat(double beatRaw, double dur, double bpm, {bool dot = false}) {
   final l = score.lanes[lane];
   if (l == null) return null;
   final durEff = dur * (dot ? 1.5 : 1);
-  final tol = math.max(durEff / 2, 0.25);
   final sTarget = measure * bpm + beatRaw;
   ({double s, int p})? best;
   var bestDist = double.infinity;
@@ -219,8 +218,10 @@ double snapBeat(double beatRaw, double dur, double bpm, {bool dot = false}) {
     if (n.rest) continue;
     final step = pitchToStep(n.p, score.keySig);
     if ((step - stepRaw).abs() > 1) continue;
+    // tolérance stricte : moitié gauche de l'intervalle = sélection, moitié droite = insertion
+    final tol = math.max(math.min(durEff, effectiveBeats(n)) / 2, 0.25);
     final dist = (n.s - sTarget).abs();
-    if (dist <= tol && dist < bestDist) {
+    if (dist < tol && dist < bestDist) {
       bestDist = dist;
       best = (s: n.s, p: n.p);
     }
@@ -312,20 +313,23 @@ ScoreData removeNote(ScoreData score, int lane, double s, int p) {
       tempo: score.tempo, clef: score.clef, keySig: score.keySig, timeSig: score.timeSig, lanes: lanes);
 }
 
-ScoreData updateNote(ScoreData score, int lane, double s, int p, {double? d, String? acc}) {
+ScoreData updateNote(ScoreData score, int lane, double s, int p, {double? d, String? acc, int? pNew}) {
   final lanes = score.lanes
       .map((l) => ScoreLane(instrument: l.instrument, notes: [...l.notes]))
       .toList();
   if (lane >= lanes.length) return score;
-  for (final n in lanes[lane].notes) {
+  for (var i = 0; i < lanes[lane].notes.length; i++) {
+    final n = lanes[lane].notes[i];
     if ((n.s - s).abs() < 1e-6 && n.p == p) {
-      if (d != null) {
-        lanes[lane].notes[lanes[lane].notes.indexOf(n)] =
-            ScoreNote(p: n.p, s: n.s, d: d, v: n.v, acc: acc ?? n.acc);
-      } else if (acc != null) {
-        lanes[lane].notes[lanes[lane].notes.indexOf(n)] =
-            ScoreNote(p: n.p, s: n.s, d: n.d, v: n.v, acc: acc);
-      }
+      lanes[lane].notes[i] = ScoreNote(
+        p: pNew ?? n.p,
+        s: n.s,
+        d: d ?? n.d,
+        v: n.v,
+        acc: acc ?? n.acc,
+        rest: n.rest,
+        dot: n.dot,
+      );
     }
   }
   return ScoreData(

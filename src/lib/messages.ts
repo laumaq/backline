@@ -76,7 +76,7 @@ export type Messages = {
     instrPiano: string; instrGuitarClean: string; instrGuitarDrive: string;
     instrGuitarDisto: string; instrBass: string; instrDrums: string;
     accNone: string; clef: string; clefTreble: string; clefBass: string;
-    keySig: string; keyNone: string; timeSig: string; deleteNote: string; rest: string; dot: string; erase: string;
+    keySig: string; keyNone: string; timeSig: string; deleteNote: string; rest: string; dot: string; erase: string; zoomIn: string; zoomOut: string; lane: string;
   };
   metro: {
     title: string;

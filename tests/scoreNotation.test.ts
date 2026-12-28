@@ -186,6 +186,8 @@ test("hitNote : tolérance autour du clic, sélection d'une note d'accord", () =
   assert.equal(b?.p, 71);
   // trop loin -> rien
   assert.equal(hitNote(s, 0, 0, 1.0, pitchStepOf(67), 1), null);
+  // moitié droite de l'intervalle entre deux temps -> pas de hit (insertion à droite)
+  assert.equal(hitNote(s, 0, 0, 2.5, pitchStepOf(67), 1), null);
 });
 
 function pitchStepOf(p: number): number {

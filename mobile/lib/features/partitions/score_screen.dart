@@ -201,7 +201,7 @@ class _ScoreScreenState extends State<ScoreScreen> {
     final row = math.max(0, ((local0.dy - laneTop) / (staffH + 18)).floor());
     final rowTop = laneTop + row * (staffH + 18);
     // autorise le clic au-dessus/dessous de la portée (lignes supplémentaires)
-    final step = (((staffH - (local0.dy - rowTop)) / (lineGap / 2)).round()).clamp(-12, 20);
+    final step = (((staffH - (local0.dy - rowTop)) / (lineGap / 2)).round()).clamp(-24, 28);
     final bpm = beatsPerMeasure(n.timeSig);
     final sysWidth = width - marginL - marginR;
     final perRow = math.max(1, (sysWidth / measureMinW).floor()).toInt();
@@ -212,6 +212,8 @@ class _ScoreScreenState extends State<ScoreScreen> {
     final m0 = row * perRow;
     final mi = ((local0.dx - marginL) / measureW).floor().clamp(0, perRow - 1).toInt();
     final measure = m0 + mi;
+    // zone réservée de la 1re mesure (clé + armure + chiffrage) : pas de note ici
+    if (lane == 0 && row == 0 && mi == 0 && local0.dx < marginL + firstMeasurePad) return;
     final beatRaw = ((local0.dx - marginL - mi * measureW - 8) / math.max(20.0, measureW - 16)) * bpm;
     // aimantage sur la grille de la durée choisie (4 noires -> temps 0,1,2,3)
     final beat = snapBeat(beatRaw, _dur, bpm, dot: _dot);
@@ -330,18 +332,68 @@ class _ScoreScreenState extends State<ScoreScreen> {
                   selected: _erase,
                   onSelected: (_) => setState(() => _erase = !_erase),
                 ),
-                IconButton(onPressed: _undo.isEmpty ? null : _undoFn, icon: const Icon(Icons.undo), tooltip: 'Annuler'),
-                IconButton(onPressed: _redo.isEmpty ? null : _redoFn, icon: const Icon(Icons.redo), tooltip: 'Rétablir'),
-                IconButton(
+                Tooltip(message: 'Annuler', child: IconButton(onPressed: _undo.isEmpty ? null : _undoFn, icon: const Icon(Icons.undo))),
+                Tooltip(message: 'Rétablir', child: IconButton(onPressed: _redo.isEmpty ? null : _redoFn, icon: const Icon(Icons.redo))),
+                Tooltip(message: 'Zoom arrière', child: IconButton(
                   onPressed: () => setState(() => _zoom = math.max(0.6, (_zoom - 0.2).roundToDouble() / 1)),
                   icon: const Icon(Icons.zoom_out),
-                ),
+                )),
                 Text('${(_zoom * 100).round()}%'),
-                IconButton(
+                Tooltip(message: 'Zoom avant', child: IconButton(
                   onPressed: () => setState(() => _zoom = math.min(2.0, _zoom + 0.2)),
                   icon: const Icon(Icons.zoom_in),
-                ),
-                if (_sel != null)
+                )),
+                if (_sel != null) ...[
+                  Tooltip(
+                    message: 'Monter la note (degré +1)',
+                    child: IconButton(
+                      icon: const Icon(Icons.arrow_upward),
+                      onPressed: () => setState(() {
+                        final step = pitchToStep(_sel!.p, _score.keySig) + 1;
+                        final np = stepToPitch(step, _score.keySig);
+                        _commit(updateNote(_score, _sel!.lane, _sel!.s, _sel!.p, pNew: np));
+                        _sel = (lane: _sel!.lane, s: _sel!.s, p: np);
+                      }),
+                    ),
+                  ),
+                  Tooltip(
+                    message: 'Descendre la note (degré -1)',
+                    child: IconButton(
+                      icon: const Icon(Icons.arrow_downward),
+                      onPressed: () => setState(() {
+                        final step = pitchToStep(_sel!.p, _score.keySig) - 1;
+                        final np = stepToPitch(step, _score.keySig);
+                        _commit(updateNote(_score, _sel!.lane, _sel!.s, _sel!.p, pNew: np));
+                        _sel = (lane: _sel!.lane, s: _sel!.s, p: np);
+                      }),
+                    ),
+                  ),
+                  Tooltip(
+                    message: 'Durée plus courte',
+                    child: IconButton(
+                      icon: const Icon(Icons.arrow_back),
+                      onPressed: () => setState(() {
+                        final note = _score.lanes[_sel!.lane].notes.firstWhere(
+                            (n) => (n.s - _sel!.s).abs() < 1e-6 && n.p == _sel!.p);
+                        final idx = durations.indexOf(note.d);
+                        final next = (idx + 1).clamp(0, durations.length - 1);
+                        _commit(updateNote(_score, _sel!.lane, _sel!.s, _sel!.p, d: durations[next]));
+                      }),
+                    ),
+                  ),
+                  Tooltip(
+                    message: 'Durée plus longue',
+                    child: IconButton(
+                      icon: const Icon(Icons.arrow_forward),
+                      onPressed: () => setState(() {
+                        final note = _score.lanes[_sel!.lane].notes.firstWhere(
+                            (n) => (n.s - _sel!.s).abs() < 1e-6 && n.p == _sel!.p);
+                        final idx = durations.indexOf(note.d);
+                        final next = (idx - 1).clamp(0, durations.length - 1);
+                        _commit(updateNote(_score, _sel!.lane, _sel!.s, _sel!.p, d: durations[next]));
+                      }),
+                    ),
+                  ),
                   OutlinedButton.icon(
                     onPressed: () => setState(() {
                       _commit(removeNote(_score, _sel!.lane, _sel!.s, _sel!.p));
@@ -350,6 +402,7 @@ class _ScoreScreenState extends State<ScoreScreen> {
                     icon: const Icon(Icons.delete_outline, color: Colors.red),
                     label: Text(l.scoreDeleteNote),
                   ),
+                ],
                 ChoiceChip(
                   label: Text(l.scoreAccNone),
                   selected: _acc == null,

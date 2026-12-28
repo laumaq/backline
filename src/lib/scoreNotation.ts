@@ -155,7 +155,7 @@ export function pitchToStep(pitch: number, keySig: number): number {
   const { sharps, flats } = keySigInfo(keySig);
   let best = 0;
   let bestDist = Infinity;
-  for (let step = -20; step <= 24; step++) {
+  for (let step = -30; step <= 34; step++) {
     const abs = 30 + step;
     const octave = Math.floor(abs / 7);
     const letter = abs % 7;
@@ -273,7 +273,6 @@ export function hitNote(
   const l = score.lanes[lane];
   if (!l) return null;
   const durEff = dur * (dot ? 1.5 : 1);
-  const tol = Math.max(durEff / 2, 0.25);
   const sTarget = measure * bpm + beatRaw;
   let best: { s: number; p: number } | null = null;
   let bestDist = Infinity;
@@ -281,8 +280,11 @@ export function hitNote(
     if (n.rest) continue;
     const step = pitchToStep(n.p, score.keySig ?? 0);
     if (Math.abs(step - stepRaw) > 1) continue;
+    // tolérance stricte : la moitié gauche de l'espace entre deux temps
+    // appartient à la note (sélection), la moitié droite insère à droite
+    const tol = Math.max(Math.min(durEff, effectiveBeats(n)) / 2, 0.25);
     const dist = Math.abs(n.s - sTarget);
-    if (dist <= tol && dist < bestDist) {
+    if (dist < tol && dist < bestDist) {
       bestDist = dist;
       best = { s: n.s, p: n.p };
     }
@@ -327,7 +329,7 @@ export function updateNote(
   lane: number,
   s: number,
   p: number,
-  patch: { d?: number; acc?: Accidental | null }
+  patch: { d?: number; acc?: Accidental | null; p?: number }
 ): ScoreData {
   const lanes = score.lanes.map((l) => ({ ...l, notes: [...l.notes] }));
   const l = lanes[lane];
@@ -336,6 +338,7 @@ export function updateNote(
     if (Math.abs(n.s - s) < 1e-6 && n.p === p) {
       if (patch.d !== undefined) n.d = patch.d;
       if (patch.acc !== undefined) n.acc = patch.acc ?? undefined;
+      if (patch.p !== undefined) n.p = patch.p;
     }
   }
   return { ...score, lanes };

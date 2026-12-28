@@ -20,7 +20,13 @@ import {
   type ScoreData,
   type ScoreLane,
 } from "@/lib/score";
-import { removeNote, updateNote, type Cursor } from "@/lib/scoreNotation";
+import {
+  pitchToStep,
+  removeNote,
+  stepToPitch,
+  updateNote,
+  type Cursor,
+} from "@/lib/scoreNotation";
 import type { NoteSelection } from "@/components/ScoreEditor";
 
 const DURATIONS = [
@@ -210,16 +216,37 @@ function ScoreInner() {
           commit(removeNote(score, selected.lane, selected.s, selected.p));
           setSelected(null);
         }
-      } else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
-        const d = e.key === "ArrowRight" ? 0.25 : -0.25;
-        setCursor((c) => {
-          const bpm = 4 / (score.timeSig?.[1] ?? 4) * (score.timeSig?.[0] ?? 4);
-          let beat = c.beat + d;
-          let measure = c.measure;
-          while (beat < 0) { beat += bpm; measure -= 1; }
-          while (beat >= bpm) { beat -= bpm; measure += 1; }
-          return { ...c, measure: Math.max(0, measure), beat };
-        });
+      } else if (e.key === "ArrowUp" || e.key === "ArrowDown" || e.key === "ArrowLeft" || e.key === "ArrowRight") {
+        e.preventDefault();
+        if (selected) {
+          const keySig = score.keySig ?? 0;
+          if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+            // monte / descend d'un degré diatonique
+            const step = pitchToStep(selected.p, keySig) + (e.key === "ArrowUp" ? 1 : -1);
+            const np = stepToPitch(step, keySig);
+            commit(updateNote(score, selected.lane, selected.s, selected.p, { p: np }));
+            setSelected({ ...selected, p: np });
+          } else {
+            // gauche = plus court, droite = plus long (par paliers de durées)
+            const note = score.lanes[selected.lane]?.notes.find(
+              (n) => Math.abs(n.s - selected.s) < 1e-6 && n.p === selected.p
+            );
+            const cur = note?.d ?? dur;
+            const idx = DURATIONS.findIndex((x) => x.d === cur);
+            const next = Math.max(0, Math.min(DURATIONS.length - 1, idx + (e.key === "ArrowRight" ? -1 : 1)));
+            commit(updateNote(score, selected.lane, selected.s, selected.p, { d: DURATIONS[next].d }));
+          }
+        } else {
+          const d = e.key === "ArrowRight" ? 0.25 : -0.25;
+          setCursor((c) => {
+            const bpm = 4 / (score.timeSig?.[1] ?? 4) * (score.timeSig?.[0] ?? 4);
+            let beat = c.beat + d;
+            let measure = c.measure;
+            while (beat < 0) { beat += bpm; measure -= 1; }
+            while (beat >= bpm) { beat -= bpm; measure += 1; }
+            return { ...c, measure: Math.max(0, measure), beat };
+          });
+        }
       }
     };
     window.addEventListener("keydown", onKey);
@@ -322,6 +349,7 @@ function ScoreInner() {
               setSelected(null);
             }}
             className="rounded border border-red-500 px-2 py-1 text-sm text-red-500"
+            title={t("score.deleteNote") + " (Backspace)"}
           >
             🗑 {t("score.deleteNote")}
           </button>
@@ -337,11 +365,12 @@ function ScoreInner() {
               } else setAcc(v);
             }}
             className={toolBtn(acc === a)}
+            title={a === "sharp" ? "♯ (touche #)" : a === "flat" ? "♭ (touche b)" : "♮ (touche n)"}
           >
             {a === "sharp" ? "♯" : a === "flat" ? "♭" : "♮"}
           </button>
         ))}
-        <button onClick={() => setAcc(null)} className={toolBtn(acc === null)}>
+        <button onClick={() => setAcc(null)} className={toolBtn(acc === null)} title={t("score.accNone")}>
           {t("score.accNone")}
         </button>
         <select
@@ -379,9 +408,9 @@ function ScoreInner() {
           ))}
         </select>
         {playing ? (
-          <button onClick={stop} className="rounded bg-red-600 px-4 py-2 text-white">{t("score.stop")}</button>
+          <button onClick={stop} className="rounded bg-red-600 px-4 py-2 text-white" title={t("score.stop") + " (Espace)"}>{t("score.stop")}</button>
         ) : (
-          <button onClick={play} className="rounded bg-blue-600 px-4 py-2 text-white">{t("score.play")}</button>
+          <button onClick={play} className="rounded bg-blue-600 px-4 py-2 text-white" title={t("score.play") + " (Espace)"}>{t("score.play")}</button>
         )}
         <button
           onClick={() => { setRest((v) => !v); }}
@@ -405,9 +434,9 @@ function ScoreInner() {
           🧽
         </button>
         <span className="text-sm text-zinc-500 ml-2">🔍</span>
-        <button onClick={() => setZoom((z) => Math.max(0.6, Math.round((z - 0.2) * 10) / 10))} className={toolBtn(false)}>−</button>
+        <button onClick={() => setZoom((z) => Math.max(0.6, Math.round((z - 0.2) * 10) / 10))} className={toolBtn(false)} title={t("score.zoomOut")}>−</button>
         <span className="text-sm text-zinc-500 w-10 text-center">{Math.round(zoom * 100)}%</span>
-        <button onClick={() => setZoom((z) => Math.min(2, Math.round((z + 0.2) * 10) / 10))} className={toolBtn(false)}>＋</button>
+        <button onClick={() => setZoom((z) => Math.min(2, Math.round((z + 0.2) * 10) / 10))} className={toolBtn(false)} title={t("score.zoomIn")}>＋</button>
         <button onClick={undo} disabled={undoStack.length === 0} className="rounded border px-2 py-1 text-sm dark:border-zinc-700 disabled:opacity-40" title="Ctrl+Z">↶</button>
         <button onClick={redo} disabled={redoStack.length === 0} className="rounded border px-2 py-1 text-sm dark:border-zinc-700 disabled:opacity-40" title="Ctrl+Y">↷</button>
         <button onClick={save} className="rounded border px-4 py-2 dark:border-zinc-700">
@@ -422,11 +451,12 @@ function ScoreInner() {
             key={li}
             onClick={() => { setLane(li); setCursor({ lane: li, measure: 0, beat: 0 }); }}
             className={toolBtn(li === lane)}
+            title={`${t("score.lane")} ${li + 1}`}
           >
             {li + 1}. {instrLabel(l.instrument)}
           </button>
         ))}
-        <button onClick={addLane} className="rounded border px-3 py-1.5 text-sm dark:border-zinc-700">
+        <button onClick={addLane} className="rounded border px-3 py-1.5 text-sm dark:border-zinc-700" title={t("score.addLane")}>
           {t("score.addLane")}
         </button>
         {score.lanes.length > 0 && (
