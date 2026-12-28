@@ -213,24 +213,25 @@ class _ScoreScreenState extends State<ScoreScreen> {
     final mi = ((local0.dx - marginL) / measureW).floor().clamp(0, perRow - 1).toInt();
     final measure = m0 + mi;
     final beatRaw = ((local0.dx - marginL - mi * measureW - 8) / math.max(20.0, measureW - 16)) * bpm;
-    final beat = math.max(0.0, math.min(bpm, (beatRaw * 4).round() / 4));
+    // aimantage sur la grille de la durée choisie (4 noires -> temps 0,1,2,3)
+    final beat = snapBeat(beatRaw, _dur, bpm, dot: _dot);
     final cur = Cursor(lane: lane, measure: measure, beat: beat);
-    final hit = noteAt(_score, cur, step);
-    final sAbs = measure * beatsPerMeasure(layoutScore(_score).timeSig) + beat;
+    // note proche du clic (tolérance) -> sélection, sinon insertion
+    final hit = hitNote(_score, lane, measure, beatRaw, step, _dur, dot: _dot);
     if (_erase && hit != null) {
       setState(() {
         _sel = null;
-        _commit(removeNote(_score, lane, sAbs, hit.p));
+        _commit(removeNote(_score, lane, hit.s, hit.p));
       });
       return;
     }
     setState(() {
       if (hit != null) {
-        // clic sur une note existante -> sélection (再点一次 = désélection)
-        if (_sel != null && _sel!.lane == lane && (_sel!.s - sAbs).abs() < 1e-6 && _sel!.p == hit.p) {
+        // clic sur une note existante -> sélection (re-clic = désélection)
+        if (_sel != null && _sel!.lane == lane && (_sel!.s - hit.s).abs() < 1e-6 && _sel!.p == hit.p) {
           _sel = null;
         } else {
-          _sel = (lane: lane, s: sAbs, p: hit.p);
+          _sel = (lane: lane, s: hit.s, p: hit.p);
         }
         return;
       }

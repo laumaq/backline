@@ -136,6 +136,31 @@ void notationTests() {
       expect(n.lanes[0].measures[1].notes[0].acc, isNull);
     });
 
+    test('snapBeat : 4/4 noires -> temps entiers, clamp fin de mesure', () {
+      expect(snapBeat(0.2, 1, 4), 0);
+      expect(snapBeat(0.6, 1, 4), 1);
+      expect(snapBeat(2.49, 1, 4), 2);
+      expect(snapBeat(3.9, 1, 4), 3);
+      expect(snapBeat(0.3, 0.5, 4), 0.5);
+      expect(snapBeat(3.9, 4, 4), 0);
+      expect(snapBeat(1.2, 1, 4, dot: true), 1.5);
+    });
+
+    test('hitNote : tolérance autour du clic, note d\'accord', () {
+      final sc = ScoreData(lanes: [
+        ScoreLane(instrument: 'piano', notes: [
+          const ScoreNote(p: 64, s: 0, d: 1, v: 1), // mi4 step 0
+          const ScoreNote(p: 71, s: 0, d: 1, v: 1), // si4 step 4 (accord)
+          const ScoreNote(p: 67, s: 2, d: 1, v: 1), // sol4 step 2 au temps 2
+        ]),
+      ]);
+      final h = hitNote(sc, 0, 0, 2.2, 2, 1);
+      expect(h?.p, 67);
+      expect(hitNote(sc, 0, 0, 0.1, 0, 1)?.p, 64);
+      expect(hitNote(sc, 0, 0, 0.1, 4, 1)?.p, 71);
+      expect(hitNote(sc, 0, 0, 1.0, 2, 1), isNull);
+    });
+
     test('noteAt / removeNote / updateNote + accord', () {
       var sc = ScoreData(lanes: [ScoreLane(instrument: 'piano', notes: [const ScoreNote(p: 64, s: 0, d: 1, v: 1)])]);
       const cur = Cursor(lane: 0, measure: 0, beat: 0);

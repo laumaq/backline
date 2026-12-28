@@ -150,6 +150,28 @@ export function stepToPitch(step: number, keySig: number): number {
   return pitch;
 }
 
+/** Inverse de stepToPitch : hauteur -> step diatonique (altération ignorée, arrondi au plus proche). */
+export function pitchToStep(pitch: number, keySig: number): number {
+  const { sharps, flats } = keySigInfo(keySig);
+  let best = 0;
+  let bestDist = Infinity;
+  for (let step = -20; step <= 24; step++) {
+    const abs = 30 + step;
+    const octave = Math.floor(abs / 7);
+    const letter = abs % 7;
+    const letterPc = [0, 2, 4, 5, 7, 9, 11][letter];
+    let p = (octave + 1) * 12 + letterPc;
+    if (sharps.includes(letterPc)) p += 1;
+    if (flats.includes(letterPc)) p -= 1;
+    const d = Math.abs(p - pitch);
+    if (d < bestDist) {
+      bestDist = d;
+      best = step;
+    }
+  }
+  return best;
+}
+
 export function beatsPerMeasure(timeSig: [number, number]): number {
   return timeSig[0] * (4 / timeSig[1]);
 }
@@ -218,6 +240,54 @@ export function insertNoteAt(
     measure += 1;
   }
   return { score: { ...score, lanes }, cursor: { lane: cursor.lane, measure, beat } };
+}
+
+/**
+ * Aimante un temps libre sur la grille de la durée choisie :
+ * ex. 4/4 avec des noires (dur=1) -> 0, 1, 2, 3 ; croches -> 0, 0.5, 1...
+ * La note doit tenir dans la mesure : on clamp entre 0 et bpm - durEff.
+ */
+export function snapBeat(beatRaw: number, dur: number, bpm: number, dot = false): number {
+  const durEff = dur * (dot ? 1.5 : 1);
+  const maxBeat = Math.max(0, bpm - durEff);
+  const snapped = Math.round(beatRaw / durEff) * durEff;
+  return Math.max(0, Math.min(maxBeat, snapped));
+}
+
+/**
+ * Note la plus proche d'un clic (même mesure), avec tolérance :
+ * - en x : à moins de la moitié de la durée (min 1/4 de temps)
+ * - en hauteur : à moins d'un 1/2 ton (step +-1) -> permet de viser une note d'un accord
+ * Retourne { s, p } (position absolue et hauteur) ou null.
+ */
+export function hitNote(
+  score: ScoreData,
+  lane: number,
+  measure: number,
+  beatRaw: number,
+  stepRaw: number,
+  dur: number,
+  dot = false
+): { s: number; p: number } | null {
+  const bpm = beatsPerMeasure(score.timeSig ?? [4, 4]);
+  const l = score.lanes[lane];
+  if (!l) return null;
+  const durEff = dur * (dot ? 1.5 : 1);
+  const tol = Math.max(durEff / 2, 0.25);
+  const sTarget = measure * bpm + beatRaw;
+  let best: { s: number; p: number } | null = null;
+  let bestDist = Infinity;
+  for (const n of l.notes) {
+    if (n.rest) continue;
+    const step = pitchToStep(n.p, score.keySig ?? 0);
+    if (Math.abs(step - stepRaw) > 1) continue;
+    const dist = Math.abs(n.s - sTarget);
+    if (dist <= tol && dist < bestDist) {
+      bestDist = dist;
+      best = { s: n.s, p: n.p };
+    }
+  }
+  return best;
 }
 
 /** Note exacte à une position (mesure, temps, step), ou null. */

@@ -3,12 +3,14 @@ import assert from "node:assert/strict";
 import {
   diatonicStep,
   effectiveAccidental,
+  hitNote,
   insertNoteAt,
   keySigInfo,
   layoutScore,
   noteAt,
   notationDuration,
   removeNote,
+  snapBeat,
   stepToPitch,
   updateNote,
 } from "../src/lib/scoreNotation.ts";
@@ -149,3 +151,46 @@ test("accord : deux hauteurs au même temps coexistent", () => {
   const b = insertNoteAt(a.score, { lane: 0, measure: 0, beat: 0 }, 4, 1, null);
   assert.equal(b.score.lanes[0].notes.length, 2); // mi4 + si4 = accord
 });
+
+test("snapBeat : 4/4 avec des noires -> temps entiers 0..3", () => {
+  assert.equal(snapBeat(0.2, 1, 4), 0);
+  assert.equal(snapBeat(0.6, 1, 4), 1);
+  assert.equal(snapBeat(2.49, 1, 4), 2);
+  assert.equal(snapBeat(3.9, 1, 4), 3); // clamp : la note tient dans la mesure
+});
+
+test("snapBeat : croches -> demi-temps, ronde -> 0", () => {
+  assert.equal(snapBeat(0.3, 0.5, 4), 0.5);
+  assert.equal(snapBeat(3.9, 4, 4), 0); // ronde = mesure entière
+  assert.equal(snapBeat(1.2, 1, 4, true), 1.5); // pointée : grille x1.5
+});
+
+test("hitNote : tolérance autour du clic, sélection d'une note d'accord", () => {
+  const s = emptyScore(120);
+  s.lanes.push({
+    instrument: "piano",
+    notes: [
+      { p: 64, s: 0, d: 1, v: 1 }, // mi4
+      { p: 71, s: 0, d: 1, v: 1 }, // si4 (accord)
+      { p: 67, s: 2, d: 1, v: 1 }, // sol4 au temps 2
+    ],
+  });
+  // clic à peine à côté de la sol4 (temps 2.2), hauteur voisine -> la trouve
+  const h = hitNote(s, 0, 0, 2.2, pitchStepOf(67), 1);
+  assert.ok(h);
+  assert.equal(h.p, 67);
+  // clic sur l'accord : step proche de mi4 -> mi4, step proche de si4 -> si4
+  const a = hitNote(s, 0, 0, 0.1, 0, 1);
+  assert.equal(a?.p, 64);
+  const b = hitNote(s, 0, 0, 0.1, 4, 1); // si4 = step 4
+  assert.equal(b?.p, 71);
+  // trop loin -> rien
+  assert.equal(hitNote(s, 0, 0, 1.0, pitchStepOf(67), 1), null);
+});
+
+function pitchStepOf(p: number): number {
+  // step diatonique de la hauteur p en do majeur (mi4=64 -> 0)
+  return [60, 62, 64, 65, 67, 69, 71].indexOf(p) >= 0
+    ? [ -2, -1, 0, 1, 2, 3, 4 ][[60, 62, 64, 65, 67, 69, 71].indexOf(p)]
+    : 0;
+}

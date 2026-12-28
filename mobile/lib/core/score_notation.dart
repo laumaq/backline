@@ -5,6 +5,8 @@
 // clé de sol).
 // ---------------------------------------------------------------------------
 
+import 'dart:math' as math;
+
 import 'score_synth.dart';
 // effectiveBeats vient de score_synth.dart
 
@@ -163,6 +165,67 @@ int stepToPitch(int step, int keySig) {
   if (k.sharps.contains(letterPc[letter])) pitch += 1;
   if (k.flats.contains(letterPc[letter])) pitch -= 1;
   return pitch;
+}
+
+/// Inverse de stepToPitch : hauteur -> step diatonique (arrondi au plus proche).
+int pitchToStep(int pitch, int keySig) {
+  final k = keySigInfo(keySig);
+  var best = 0;
+  var bestDist = 1 << 30;
+  for (var step = -20; step <= 24; step++) {
+    final abs = 30 + step;
+    final octave = abs ~/ 7;
+    final letter = abs % 7;
+    const letterPc = [0, 2, 4, 5, 7, 9, 11];
+    var p = (octave + 1) * 12 + letterPc[letter];
+    if (k.sharps.contains(letterPc[letter])) p += 1;
+    if (k.flats.contains(letterPc[letter])) p -= 1;
+    final d = (p - pitch).abs();
+    if (d < bestDist) {
+      bestDist = d;
+      best = step;
+    }
+  }
+  return best;
+}
+
+/// Aimante un temps libre sur la grille de la durée choisie (4/4, noires -> 0,1,2,3).
+double snapBeat(double beatRaw, double dur, double bpm, {bool dot = false}) {
+  final durEff = dur * (dot ? 1.5 : 1);
+  final maxBeat = math.max(0.0, bpm - durEff);
+  final snapped = (beatRaw / durEff).round() * durEff;
+  return math.max(0.0, math.min(maxBeat, snapped));
+}
+
+/// Note la plus proche d'un clic (même mesure), tolérance 1/2 durée en x et +-1 step en y.
+({double s, int p})? hitNote(
+  ScoreData score,
+  int lane,
+  int measure,
+  double beatRaw,
+  int stepRaw,
+  double dur, {
+  bool dot = false,
+}) {
+  final bpm = beatsPerMeasure(score.timeSig);
+  final l = score.lanes[lane];
+  if (l == null) return null;
+  final durEff = dur * (dot ? 1.5 : 1);
+  final tol = math.max(durEff / 2, 0.25);
+  final sTarget = measure * bpm + beatRaw;
+  ({double s, int p})? best;
+  var bestDist = double.infinity;
+  for (final n in l.notes) {
+    if (n.rest) continue;
+    final step = pitchToStep(n.p, score.keySig);
+    if ((step - stepRaw).abs() > 1) continue;
+    final dist = (n.s - sTarget).abs();
+    if (dist <= tol && dist < bestDist) {
+      bestDist = dist;
+      best = (s: n.s, p: n.p);
+    }
+  }
+  return best;
 }
 
 class Cursor {

@@ -14,10 +14,12 @@ import { useEffect, useRef } from "react";
 import {
   FIRST_MEASURE_PAD,
   beatsPerMeasure,
+  hitNote,
   insertNoteAt,
   layoutScore,
   measureCount,
-  noteAt,
+  removeNote,
+  snapBeat,
   stepToPitch,
   type Cursor,
 } from "@/lib/scoreNotation";
@@ -111,20 +113,21 @@ export default function ScoreEditor({
     const measure = m0 + mi;
     const beatRaw =
       ((x - MARGIN_L - mi * measureW - PAD_X) / Math.max(20, measureW - 2 * PAD_X)) * bpm;
-    const beat = Math.max(0, Math.min(bpm, Math.round(beatRaw * 4) / 4));
+    // aimantage sur la grille de la durée choisie (4 noires -> temps 0,1,2,3)
+    const beat = snapBeat(beatRaw, dur, bpm, dot);
     const cur: Cursor = { lane, measure, beat };
-    const hit = noteAt(score, cur, step);
+    // note proche du clic (tolérance) -> sélection, sinon insertion
+    const hit = hitNote(score, lane, measure, beatRaw, step, dur, dot);
     if (erase && hit) {
       onSelect(null);
-      onChange(removeAt(score, cur, step));
+      onChange(removeNote(score, lane, hit.s, hit.p));
       return;
     }
     if (hit) {
-      const sAbs = measure * bpm + beat;
       onSelect(
-        selected && selected.lane === lane && Math.abs(selected.s - sAbs) < 1e-6 && selected.p === hit.p
+        selected && selected.lane === lane && Math.abs(selected.s - hit.s) < 1e-6 && selected.p === hit.p
           ? null
-          : { lane, s: sAbs, p: hit.p }
+          : { lane, s: hit.s, p: hit.p }
       );
       return;
     }
@@ -153,17 +156,6 @@ export default function ScoreEditor({
       />
     </div>
   );
-}
-
-function removeAt(score: ScoreData, cur: Cursor, step: number): ScoreData {
-  const bpm = beatsPerMeasure(score.timeSig ?? [4, 4]);
-  const s = cur.measure * bpm + cur.beat;
-  const p = stepToPitch(step, score.keySig ?? 0);
-  const lanes = score.lanes.map((l) => ({ ...l, notes: [...l.notes] }));
-  const lane = lanes[cur.lane];
-  if (!lane) return score;
-  lane.notes = lane.notes.filter((n) => !(Math.abs(n.s - s) < 1e-6 && n.p === p));
-  return { ...score, lanes };
 }
 
 function drawScore(
