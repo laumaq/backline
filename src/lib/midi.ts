@@ -40,11 +40,6 @@ function u16(v: number): number[] {
   return [(v >>> 8) & 0xff, v & 0xff];
 }
 
-function str(s: string): number[] {
-  const b = Array.from(new TextEncoder().encode(s));
-  return [...varlen(b.length), ...b];
-}
-
 /** Construit un fichier MIDI (format 1) à partir du score. */
 export function scoreToMidi(score: ScoreData): Uint8Array {
   const tracks: number[][] = [];
@@ -53,7 +48,7 @@ export function scoreToMidi(score: ScoreData): Uint8Array {
   lanes.forEach((lane, li) => {
     const events: { tick: number; data: number[] }[] = [];
     // canaux 0-8 puis 10-15 : le 9 est réservé à la batterie
-    let channel = lane.instrument === "drums" ? 9 : li < 9 ? li : (li + 1) % 16;
+    const channel = lane.instrument === "drums" ? 9 : li < 9 ? li : (li + 1) % 16;
     // program change en tick 0
     events.push({ tick: 0, data: [0xc0 | channel, gmProgram(lane.instrument) & 0x7f] });
     if (li === 0) {

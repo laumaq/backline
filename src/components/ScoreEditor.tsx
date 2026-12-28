@@ -100,7 +100,7 @@ export default function ScoreEditor({
   useEffect(() => {
     const cv = ref.current;
     if (cv) drawScore(cv, score, cursor, selected, playhead, width, zoom, perRowOverride);
-  }, [score, cursor, selected, playhead, width, zoom]);
+  }, [score, cursor, selected, playhead, width, zoom, perRowOverride]);
 
   const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const cv = e.currentTarget;
@@ -285,7 +285,7 @@ function drawScore(
             ctx.fillText(note.dyn, x - 6, rowTop + STAFF_H + (note.lyric ? 30 : 16));
           }
         }
-        drawBeams(ctx, positions, rowTop, m.beats);
+        drawBeams(ctx, positions, rowTop);
         drawTiesAndTuplets(ctx, positions, rowTop);
       });
       const xEnd = x0 + rowMeasures.length * measureW;
@@ -380,8 +380,7 @@ function beamedSet(
 function drawBeams(
   ctx: CanvasRenderingContext2D,
   positions: { note: import("@/lib/scoreNotation").NotationNote; x: number }[],
-  rowTop: number,
-  _beats: number
+  rowTop: number
 ) {
   const flagged = positions.filter((p) => !p.note.rest && p.note.flags >= 1);
   if (flagged.length < 2) return;
