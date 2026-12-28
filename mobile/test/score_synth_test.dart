@@ -156,6 +156,23 @@ void notationTests() {
       expect(midi.contains(0x99), isTrue); // batterie canal 9
     });
 
+    test('effectiveBeats tuplet + dynVelocity + layoutScore propage', () {
+      const t = ScoreNote(p: 64, s: 0, d: 1, v: 1, tuplet: 3);
+      expect((effectiveBeats(t) - 2 / 3).abs() < 1e-9, isTrue);
+      expect(dynVelocity('p'), 0.6);
+      expect(dynVelocity(null), 1.0);
+      final sc = ScoreData(lanes: [
+        ScoreLane(instrument: 'piano', notes: [
+          const ScoreNote(p: 64, s: 0, d: 1, v: 1, tie: true, tuplet: 3, dyn: 'f'),
+        ]),
+      ]);
+      final n = layoutScore(sc);
+      final m0 = n.lanes[0].measures[0].notes[0];
+      expect(m0.tie, isTrue);
+      expect(m0.tuplet, 3);
+      expect(m0.dyn, 'f');
+    });
+
     test('snapBeat : 4/4 noires -> temps entiers, clamp fin de mesure', () {
       expect(snapBeat(0.2, 1, 4), 0);
       expect(snapBeat(0.6, 1, 4), 1);

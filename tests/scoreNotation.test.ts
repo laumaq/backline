@@ -15,7 +15,7 @@ import {
   stepToPitch,
   updateNote,
 } from "../src/lib/scoreNotation.ts";
-import { emptyScore, type ScoreData } from "../src/lib/score.ts";
+import { dynVelocity, effectiveBeats, emptyScore, type ScoreData } from "../src/lib/score.ts";
 import { scoreToMidi } from "../src/lib/midi.ts";
 
 test("diatonicStep : mi4 (64) = step de base 0, do4 = -2, sol4 = 5", () => {
@@ -233,4 +233,35 @@ test("midi : scoreToMidi produit un SMF format 1 valide", () => {
   assert.equal(txt.split("MTrk").length - 1, 2);
   // note on du piano (canal 0) présente, batterie sur canal 9 (0x99)
   assert.ok(midi.includes(0x90) && midi.includes(0x99));
+});
+
+test("effectiveBeats : triolet = 2/3 de la durée, nuance via dynVelocity", () => {
+  const n = { p: 64, s: 0, d: 1, v: 1, tuplet: 3 };
+  assert.ok(Math.abs(effectiveBeats(n) - 2 / 3) < 1e-9);
+  assert.equal(effectiveBeats({ p: 64, s: 0, d: 1, v: 1 }), 1);
+  assert.equal(dynVelocity("p"), 0.6);
+  assert.equal(dynVelocity("fff"), 1.08);
+  assert.equal(dynVelocity(undefined), 1);
+});
+
+test("layoutScore propage tie/slur/tuplet/dyn + updateNote les modifie", () => {
+  const s = emptyScore(120);
+  s.lanes.push({
+    instrument: "piano",
+    notes: [
+      { p: 64, s: 0, d: 1, v: 1, tie: true, slur: true, tuplet: 3, dyn: "f" },
+      { p: 64, s: 2 / 3, d: 1, v: 1, tuplet: 3 },
+    ],
+  });
+  const n = layoutScore(s);
+  const m0 = n.lanes[0].measures[0].notes;
+  assert.equal(m0[0].tie, true);
+  assert.equal(m0[0].slur, true);
+  assert.equal(m0[0].tuplet, 3);
+  assert.equal(m0[0].dyn, "f");
+  const s2 = updateNote(s, 0, 0, 64, { tuplet: null, dyn: "p", tie: false });
+  const n2 = s2.lanes[0].notes[0];
+  assert.equal(n2.tuplet, undefined);
+  assert.equal(n2.dyn, "p");
+  assert.equal(n2.tie, undefined);
 });

@@ -72,6 +72,10 @@ function ScoreInner() {
   const [rest, setRest] = useState(false);
   const [dot, setDot] = useState(false);
   const [erase, setErase] = useState(false);
+  const [tie, setTie] = useState(false);
+  const [slur, setSlur] = useState(false);
+  const [tuplet, setTuplet] = useState<number | undefined>(undefined);
+  const [dyn, setDyn] = useState<string | undefined>(undefined);
   const [zoom, setZoom] = useState(1);
   const [playhead, setPlayhead] = useState<number | null>(null);
   const [loopA, setLoopA] = useState<number | null>(null); // temps absolu (beats)
@@ -300,6 +304,25 @@ function ScoreInner() {
       else if (e.key === "r") setRest((v) => !v);
       else if (e.key === ".") setDot((v) => !v);
       else if (e.key === "e") setErase((v) => !v);
+      else if (e.key === "l") {
+        const v = !tie;
+        if (selected) commit(updateNote(score, selected.lane, selected.s, selected.p, { tie: v }));
+        else setTie(v);
+      } else if (e.key === "s") {
+        const v = !slur;
+        if (selected) commit(updateNote(score, selected.lane, selected.s, selected.p, { slur: v }));
+        else setSlur(v);
+      } else if (e.key === "t") {
+        const cycle = [undefined, 3, 5, 6, 7];
+        const v = cycle[(cycle.indexOf(tuplet) + 1) % cycle.length];
+        if (selected) commit(updateNote(score, selected.lane, selected.s, selected.p, { tuplet: v ?? null }));
+        else setTuplet(v);
+      } else if (e.key === "d") {
+        const cycle = [undefined, "ppp", "pp", "p", "mp", "mf", "f", "ff", "fff"];
+        const v = cycle[(cycle.indexOf(dyn) + 1) % cycle.length];
+        if (selected) commit(updateNote(score, selected.lane, selected.s, selected.p, { dyn: v ?? null }));
+        else setDyn(v);
+      }
       else if (e.key === "Backspace" || e.key === "Delete") {
         if (selected) {
           commit(removeNote(score, selected.lane, selected.s, selected.p));
@@ -583,6 +606,56 @@ function ScoreInner() {
         >
           🧽
         </button>
+        <span className="text-sm text-zinc-500 ml-2">𝒮</span>
+        <button
+          onClick={() => {
+            const v = !tie;
+            if (selected) commit(updateNote(score, selected.lane, selected.s, selected.p, { tie: v }));
+            else setTie(v);
+          }}
+          className={toolBtn(tie)}
+          title={t("score.tie")}
+        >
+          ⌒
+        </button>
+        <button
+          onClick={() => {
+            const v = !slur;
+            if (selected) commit(updateNote(score, selected.lane, selected.s, selected.p, { slur: v }));
+            else setSlur(v);
+          }}
+          className={toolBtn(slur)}
+          title={t("score.slur")}
+        >
+          ∪
+        </button>
+        <button
+          onClick={() => {
+            const cycle = [undefined, 3, 5, 6, 7];
+            const v = cycle[(cycle.indexOf(tuplet) + 1) % cycle.length];
+            if (selected) commit(updateNote(score, selected.lane, selected.s, selected.p, { tuplet: v ?? null }));
+            else setTuplet(v);
+          }}
+          className={toolBtn(tuplet != null)}
+          title={t("score.tuplet")}
+        >
+          {tuplet ?? "3"}
+        </button>
+        <select
+          value={dyn ?? ""}
+          onChange={(e) => {
+            const v = e.target.value || undefined;
+            if (selected) commit(updateNote(score, selected.lane, selected.s, selected.p, { dyn: v ?? null }));
+            else setDyn(v);
+          }}
+          className={inputCls}
+          title={t("score.dyn")}
+        >
+          <option value="">{t("score.dynNone")}</option>
+          {["ppp", "pp", "p", "mp", "mf", "f", "ff", "fff"].map((d) => (
+            <option key={d} value={d}>{d}</option>
+          ))}
+        </select>
         <span className="text-sm text-zinc-500 ml-2">🔍</span>
         <button onClick={() => setZoom((z) => Math.max(0.6, Math.round((z - 0.2) * 10) / 10))} className={toolBtn(false)} title={t("score.zoomOut")}>−</button>
         <span className="text-sm text-zinc-500 w-10 text-center">{Math.round(zoom * 100)}%</span>
@@ -636,6 +709,10 @@ function ScoreInner() {
         rest={rest}
         dot={dot}
         erase={erase}
+        tie={tie}
+        slur={slur}
+        tuplet={tuplet}
+        dyn={dyn}
         selected={selected}
         playhead={playhead}
         zoom={zoom}

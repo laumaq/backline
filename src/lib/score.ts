@@ -25,12 +25,32 @@ export interface ScoreNote {
   rest?: boolean; // true = silence (p ignoré)
   dot?: boolean; // true = note pointée (durée effective x1.5)
   lyric?: string; // parole associée à la note (affichée sous la portée)
-
+  tie?: boolean; // liaison de prolongation vers la note suivante (même hauteur)
+  slur?: boolean; // début de liaison d'expression (arc jusqu'à la note suivante)
+  tuplet?: number; // n-olet : 3 = triolet, 5 = quintolet... (groupe = notes consécutives même valeur)
+  dyn?: string; // nuance : ppp pp p mp mf f ff fff
 }
 
 /** Durée effective en temps (pointée x1.5). */
 export function effectiveBeats(n: ScoreNote): number {
-  return n.d * (n.dot ? 1.5 : 1);
+  // n-olet (triolet=3, quintolet=5...) : le groupe occupe 2 unités au lieu de n
+  const tuplet = n.tuplet && n.tuplet >= 2 ? (2 / n.tuplet) : 1;
+  return n.d * (n.dot ? 1.5 : 1) * tuplet;
+}
+
+/** Facteur de vélocité d'une nuance (ppp..fff). */
+export function dynVelocity(dyn: string | undefined): number {
+  switch (dyn) {
+    case "ppp": return 0.3;
+    case "pp": return 0.45;
+    case "p": return 0.6;
+    case "mp": return 0.72;
+    case "mf": return 0.82;
+    case "f": return 0.92;
+    case "ff": return 1.0;
+    case "fff": return 1.08;
+    default: return 1;
+  }
 }
 export interface ScoreLane {
   instrument: Instrument;
@@ -171,24 +191,25 @@ export function renderScore(score: ScoreData, sampleRate = 44100): Float32Array 
       if (n.rest) continue;
       const start = n.s * beatSec;
       const dur = effectiveBeats(n) * beatSec;
+      const vel = Math.max(0.05, Math.min(1.2, n.v * dynVelocity(n.dyn)));
       switch (lane.instrument) {
         case "piano":
-          addPiano(out, sampleRate, start, dur, n.v, midiToFreq(n.p));
+          addPiano(out, sampleRate, start, dur, vel, midiToFreq(n.p));
           break;
         case "bass":
-          addBass(out, sampleRate, start, dur, n.v, midiToFreq(n.p));
+          addBass(out, sampleRate, start, dur, vel, midiToFreq(n.p));
           break;
         case "guitar_clean":
-          addGuitar(out, sampleRate, start, dur, n.v, midiToFreq(n.p), 1);
+          addGuitar(out, sampleRate, start, dur, vel, midiToFreq(n.p), 1);
           break;
         case "guitar_drive":
-          addGuitar(out, sampleRate, start, dur, n.v, midiToFreq(n.p), 3);
+          addGuitar(out, sampleRate, start, dur, vel, midiToFreq(n.p), 3);
           break;
         case "guitar_disto":
-          addGuitar(out, sampleRate, start, dur, n.v, midiToFreq(n.p), 8);
+          addGuitar(out, sampleRate, start, dur, vel, midiToFreq(n.p), 8);
           break;
         case "drums":
-          addDrum(out, sampleRate, start, n.p, n.v);
+          addDrum(out, sampleRate, start, n.p, vel);
           break;
       }
     }

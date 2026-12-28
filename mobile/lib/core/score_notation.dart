@@ -73,6 +73,10 @@ class NotationNote {
   final bool rest;
   final bool dot;
   final String? lyric; // parole affichée sous la portée
+  final bool tie;
+  final bool slur;
+  final int? tuplet;
+  final String? dyn;
   const NotationNote({
     required this.step,
     this.acc,
@@ -84,6 +88,10 @@ class NotationNote {
     this.rest = false,
     this.dot = false,
     this.lyric,
+    this.tie = false,
+    this.slur = false,
+    this.tuplet,
+    this.dyn,
   });
 }
 
@@ -144,6 +152,10 @@ NotationData layoutScore(ScoreData score) {
           rest: n.rest,
           dot: n.dot,
           lyric: n.lyric,
+          tie: n.tie,
+          slur: n.slur,
+          tuplet: n.tuplet,
+          dyn: n.dyn,
         );
       }).toList();
       measures.add(NotationMeasure(notes, bpm));
@@ -263,6 +275,10 @@ int _max(int a, int b) => a > b ? a : b;
   String? acc, {
   bool rest = false,
   bool dot = false,
+  bool tie = false,
+  bool slur = false,
+  int? tuplet,
+  String? dyn,
 }) {
   final bpm = beatsPerMeasure(score.timeSig);
   final s = cursor.measure * bpm + cursor.beat;
@@ -278,17 +294,17 @@ int _max(int a, int b) => a > b ? a : b;
   } else {
     if (acc == 'sharp') pitch += 1;
     if (acc == 'flat') pitch -= 1;
-    lane.notes.add(ScoreNote(p: pitch, s: s, d: dur, v: 0.9, acc: acc, rest: rest, dot: dot));
+    lane.notes.add(ScoreNote(p: pitch, s: s, d: dur, v: 0.9, acc: acc, rest: rest, dot: dot, tie: tie, slur: slur, tuplet: tuplet, dyn: dyn));
     lane.notes.sort((a, b) => a.s.compareTo(b.s) == 0 ? a.p.compareTo(b.p) : a.s.compareTo(b.s));
   }
-  var beat = cursor.beat + dur * (dot ? 1.5 : 1);
+  var beat = cursor.beat + dur * (dot ? 1.5 : 1) * ((tuplet != null && tuplet >= 2) ? 2 / tuplet : 1);
   var measure = cursor.measure;
   while (beat >= bpm - 1e-9) {
     beat -= bpm;
     measure += 1;
   }
   return (
-    score: ScoreData(tempo: score.tempo, clef: score.clef, keySig: score.keySig, timeSig: score.timeSig, lanes: lanes),
+    score: ScoreData(tempo: score.tempo, clef: score.clef, keySig: score.keySig, timeSig: score.timeSig, perRow: score.perRow, lanes: lanes),
     cursor: Cursor(lane: cursor.lane, measure: measure, beat: beat),
   );
 }
@@ -312,7 +328,7 @@ int _max(int a, int b) => a > b ? a : b;
     measure += 1;
   }
   return (
-    score: ScoreData(tempo: score.tempo, clef: score.clef, keySig: score.keySig, timeSig: score.timeSig, lanes: lanes),
+    score: ScoreData(tempo: score.tempo, clef: score.clef, keySig: score.keySig, timeSig: score.timeSig, perRow: score.perRow, lanes: lanes),
     cursor: Cursor(lane: cursor.lane, measure: measure, beat: beat),
   );
 }
@@ -339,7 +355,7 @@ ScoreData removeNote(ScoreData score, int lane, double s, int p) {
       tempo: score.tempo, clef: score.clef, keySig: score.keySig, timeSig: score.timeSig, lanes: lanes);
 }
 
-ScoreData updateNote(ScoreData score, int lane, double s, int p, {double? d, String? acc, int? pNew, String? lyric, bool clearLyric = false}) {
+ScoreData updateNote(ScoreData score, int lane, double s, int p, {double? d, String? acc, int? pNew, String? lyric, bool clearLyric = false, bool? tie, bool? slur, int? tuplet, bool clearTuplet = false, String? dyn, bool clearDyn = false}) {
   final lanes = score.lanes
       .map((l) => ScoreLane(instrument: l.instrument, notes: [...l.notes]))
       .toList();
@@ -356,6 +372,10 @@ ScoreData updateNote(ScoreData score, int lane, double s, int p, {double? d, Str
         rest: n.rest,
         dot: n.dot,
         lyric: clearLyric ? null : (lyric ?? n.lyric),
+        tie: tie ?? n.tie,
+        slur: slur ?? n.slur,
+        tuplet: clearTuplet ? null : (tuplet ?? n.tuplet),
+        dyn: clearDyn ? null : (dyn ?? n.dyn),
       );
     }
   }

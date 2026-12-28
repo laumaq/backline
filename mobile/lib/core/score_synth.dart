@@ -25,8 +25,12 @@ class ScoreNote {
   final bool rest; // true = silence (p ignoré)
   final bool dot; // true = note pointée (durée effective x1.5)
   final String? lyric; // parole associée (affichée sous la portée)
-  const ScoreNote({required this.p, required this.s, required this.d, required this.v, this.acc, this.rest = false, this.dot = false, this.lyric});
-  Map<String, dynamic> toJson() => {'p': p, 's': s, 'd': d, 'v': v, if (acc != null) 'acc': acc, if (rest) 'rest': true, if (dot) 'dot': true, if (lyric != null) 'lyric': lyric};
+  final bool tie; // liaison de prolongation vers la note suivante
+  final bool slur; // début de liaison d'expression
+  final int? tuplet; // n-olet : 3 = triolet, 5 = quintolet...
+  final String? dyn; // nuance : ppp..fff
+  const ScoreNote({required this.p, required this.s, required this.d, required this.v, this.acc, this.rest = false, this.dot = false, this.lyric, this.tie = false, this.slur = false, this.tuplet, this.dyn});
+  Map<String, dynamic> toJson() => {'p': p, 's': s, 'd': d, 'v': v, if (acc != null) 'acc': acc, if (rest) 'rest': true, if (dot) 'dot': true, if (lyric != null) 'lyric': lyric, if (tie) 'tie': true, if (slur) 'slur': true, if (tuplet != null) 'tuplet': tuplet, if (dyn != null) 'dyn': dyn};
   factory ScoreNote.fromJson(Map<String, dynamic> j) => ScoreNote(
         p: (j['p'] as num).toInt(),
         s: (j['s'] as num).toDouble(),
@@ -34,7 +38,7 @@ class ScoreNote {
         v: (j['v'] as num).toDouble(),
         acc: j['acc'] as String?,
         rest: j['rest'] == true,
-        dot: j['dot'] == true, lyric: j['lyric'] as String?,
+        dot: j['dot'] == true, lyric: j['lyric'] as String?, tie: j['tie'] == true, slur: j['slur'] == true, tuplet: (j['tuplet'] as num?)?.toInt(), dyn: j['dyn'] as String?,
       );
 }
 
@@ -116,7 +120,25 @@ class _Mulberry32 {
 }
 
 /// Durée effective en temps (pointée x1.5).
-double effectiveBeats(ScoreNote n) => n.d * (n.dot ? 1.5 : 1);
+double effectiveBeats(ScoreNote n) {
+  final tuplet = (n.tuplet != null && n.tuplet! >= 2) ? (2 / n.tuplet!) : 1.0;
+  return n.d * (n.dot ? 1.5 : 1) * tuplet;
+}
+
+/// Facteur de vélocité d'une nuance (ppp..fff).
+double dynVelocity(String? dyn) {
+  switch (dyn) {
+    case 'ppp': return 0.3;
+    case 'pp': return 0.45;
+    case 'p': return 0.6;
+    case 'mp': return 0.72;
+    case 'mf': return 0.82;
+    case 'f': return 0.92;
+    case 'ff': return 1.0;
+    case 'fff': return 1.08;
+    default: return 1.0;
+  }
+}
 
 /// Durée totale de la partition en temps (min 4).
 double scoreDurationBeats(ScoreData score) {
@@ -223,24 +245,25 @@ Float32List renderScore(ScoreData score, [int sampleRate = 44100]) {
       if (n.rest) continue;
       final start = n.s * beatSec;
       final dur = effectiveBeats(n) * beatSec;
+      final vel = (n.v * dynVelocity(n.dyn)).clamp(0.05, 1.2);
       switch (lane.instrument) {
         case 'piano':
-          _addPiano(out, sampleRate, start, dur, n.v, midiToFreq(n.p));
+          _addPiano(out, sampleRate, start, dur, vel, midiToFreq(n.p));
           break;
         case 'bass':
-          _addBass(out, sampleRate, start, dur, n.v, midiToFreq(n.p));
+          _addBass(out, sampleRate, start, dur, vel, midiToFreq(n.p));
           break;
         case 'guitar_clean':
-          _addGuitar(out, sampleRate, start, dur, n.v, midiToFreq(n.p), 1);
+          _addGuitar(out, sampleRate, start, dur, vel, midiToFreq(n.p), 1);
           break;
         case 'guitar_drive':
-          _addGuitar(out, sampleRate, start, dur, n.v, midiToFreq(n.p), 3);
+          _addGuitar(out, sampleRate, start, dur, vel, midiToFreq(n.p), 3);
           break;
         case 'guitar_disto':
-          _addGuitar(out, sampleRate, start, dur, n.v, midiToFreq(n.p), 8);
+          _addGuitar(out, sampleRate, start, dur, vel, midiToFreq(n.p), 8);
           break;
         case 'drums':
-          _addDrum(out, sampleRate, start, n.p, n.v);
+          _addDrum(out, sampleRate, start, n.p, vel);
           break;
       }
     }

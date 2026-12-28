@@ -59,6 +59,10 @@ class _ScoreScreenState extends State<ScoreScreen> {
   String? _acc;
   ({int lane, double s, int p})? _sel;
   ScoreNote? _clip;
+  bool _tie = false;
+  bool _slur = false;
+  int? _tuplet;
+  String? _dyn;
   double? _loopA;
   double? _loopB;
   final GlobalKey _paintKey = GlobalKey();
@@ -290,7 +294,7 @@ class _ScoreScreenState extends State<ScoreScreen> {
       }
       _sel = null;
       final prev = _score;
-      final r = insertNoteAt(_score, cur, step, _dur, _rest ? null : _acc, rest: _rest, dot: _dot);
+      final r = insertNoteAt(_score, cur, step, _dur, _rest ? null : _acc, rest: _rest, dot: _dot, tie: _tie, slur: _slur, tuplet: _tuplet, dyn: _dyn);
       _undo.add(prev);
       if (_undo.length > 50) _undo.removeAt(0);
       _redo.clear();
@@ -382,6 +386,67 @@ class _ScoreScreenState extends State<ScoreScreen> {
                   label: const Text('🧽'),
                   selected: _erase,
                   onSelected: (_) => setState(() => _erase = !_erase),
+                ),
+                Tooltip(
+                  message: 'Liaison de prolongation (tie)',
+                  child: ChoiceChip(
+                    label: const Text('⌒'),
+                    selected: _tie,
+                    onSelected: (_) => setState(() {
+                      if (_sel != null) {
+                        _commit(updateNote(_score, _sel!.lane, _sel!.s, _sel!.p, tie: !_tie));
+                      }
+                      _tie = !_tie;
+                    }),
+                  ),
+                ),
+                Tooltip(
+                  message: "Liaison d'expression (slur)",
+                  child: ChoiceChip(
+                    label: const Text('∪'),
+                    selected: _slur,
+                    onSelected: (_) => setState(() {
+                      if (_sel != null) {
+                        _commit(updateNote(_score, _sel!.lane, _sel!.s, _sel!.p, slur: !_slur));
+                      }
+                      _slur = !_slur;
+                    }),
+                  ),
+                ),
+                Tooltip(
+                  message: 'N-olet : 3=triolet, 5=quintolet, 6, 7 (sinon aucun)',
+                  child: ChoiceChip(
+                    label: Text(_tuplet == null ? '3' : '$_tuplet'),
+                    selected: _tuplet != null,
+                    onSelected: (_) => setState(() {
+                      const cycle = [null, 3, 5, 6, 7];
+                      final v = cycle[(cycle.indexOf(_tuplet) + 1) % cycle.length];
+                      if (_sel != null) {
+                        _commit(updateNote(_score, _sel!.lane, _sel!.s, _sel!.p,
+                            tuplet: v, clearTuplet: v == null));
+                      }
+                      _tuplet = v;
+                    }),
+                  ),
+                ),
+                Tooltip(
+                  message: 'Nuance ppp..fff',
+                  child: DropdownButton<String>(
+                    value: _dyn ?? '',
+                    items: ['', 'ppp', 'pp', 'p', 'mp', 'mf', 'f', 'ff', 'fff']
+                        .map((d) => DropdownMenuItem(value: d, child: Text(d.isEmpty ? 'dyn' : d)))
+                        .toList(),
+                    onChanged: (v) {
+                      setState(() {
+                        final nv = (v == null || v.isEmpty) ? null : v;
+                        if (_sel != null) {
+                          _commit(updateNote(_score, _sel!.lane, _sel!.s, _sel!.p,
+                              dyn: nv, clearDyn: nv == null));
+                        }
+                        _dyn = nv;
+                      });
+                    },
+                  ),
                 ),
                 Tooltip(message: 'Annuler', child: IconButton(onPressed: _undo.isEmpty ? null : _undoFn, icon: const Icon(Icons.undo))),
                 Tooltip(message: 'Rétablir', child: IconButton(onPressed: _redo.isEmpty ? null : _redoFn, icon: const Icon(Icons.redo))),
@@ -822,6 +887,47 @@ class _StaffPainter extends CustomPainter {
             if (p.note.lyric != null && p.note.lyric!.isNotEmpty) {
               txt(p.note.lyric!, p.x - 8, rowTop + staffH + 16, 11);
             }
+            if (p.note.dyn != null && p.note.dyn!.isNotEmpty) {
+              txt(p.note.dyn!, p.x - 6, rowTop + staffH + (p.note.lyric != null ? 30 : 16), 13);
+            }
+          }
+          // liaisons (tie/slur) + n-olets
+          final sorted = [...positions]
+            ..sort((a, b) => a.note.beat != b.note.beat
+                ? a.note.beat.compareTo(b.note.beat)
+                : a.note.step.compareTo(b.note.step));
+          for (var i = 0; i < sorted.length; i++) {
+            final note = sorted[i].note;
+            if (!note.tie && !note.slur) continue;
+            if (i + 1 >= sorted.length) continue;
+            final next = sorted[i + 1];
+            final x1 = sorted[i].x + 5, y1 = rowTop + stepY(note.step) + (note.step >= 4 ? -7 : 7);
+            final x2 = next.x - 5, y2 = rowTop + stepY(next.note.step) + (next.note.step >= 4 ? -7 : 7);
+            final lift = note.slur ? 18.0 : 10.0;
+            final my = note.step >= 4 ? math.min(y1, y2) - lift : math.max(y1, y2) + lift;
+            final arc = Paint()..color = const Color(0xFFCFC6B8)..strokeWidth = 1.2;
+            final path = Path()
+              ..moveTo(x1, y1)
+              ..quadraticBezierTo((x1 + x2) / 2, my, x2, y2);
+            canvas.drawPath(path, arc);
+          }
+          var ti = 0;
+          while (ti < sorted.length) {
+            final t = sorted[ti].note.tuplet;
+            if (t == null || sorted[ti].note.rest) { ti++; continue; }
+            var tj = ti;
+            while (tj + 1 < sorted.length && sorted[tj + 1].note.tuplet == t && !sorted[tj + 1].note.rest) tj++;
+            if (tj > ti) {
+              final x1 = sorted[ti].x - 4, x2 = sorted[tj].x + 4;
+              final yTop = rowTop - 6.0;
+              final arc = Paint()..color = const Color(0xFFCFC6B8)..strokeWidth = 1.2;
+              final path = Path()
+                ..moveTo(x1, yTop)
+                ..quadraticBezierTo((x1 + x2) / 2, yTop - 12, x2, yTop);
+              canvas.drawPath(path, arc);
+              txt('$t', (x1 + x2) / 2 - 3, yTop - 6, 11);
+            }
+            ti = tj + 1;
           }
         }
         final xEnd = x0 + count * measureW;

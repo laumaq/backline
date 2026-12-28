@@ -72,6 +72,10 @@ export interface NotationNote {
   rest: boolean; // silence
   dot: boolean; // pointée
   lyric?: string; // parole affichée sous la portée
+  tie?: boolean; // liaison de prolongation
+  slur?: boolean; // début de liaison d'expression
+  tuplet?: number; // n-olet (3 = triolet...)
+  dyn?: string; // nuance ppp..fff
 }
 
 export interface NotationMeasure {
@@ -125,6 +129,11 @@ export function layoutScore(score: ScoreData): NotationData {
               flags: dur === 0.5 ? 1 : dur === 0.25 ? 2 : 0,
               rest: !!n.rest,
               dot: !!n.dot,
+              ...(n.lyric ? { lyric: n.lyric } : {}),
+              ...(n.tie ? { tie: true } : {}),
+              ...(n.slur ? { slur: true } : {}),
+              ...(n.tuplet ? { tuplet: n.tuplet } : {}),
+              ...(n.dyn ? { dyn: n.dyn } : {}),
             };
           });
         measures.push({ notes, beats: beatsPerMeasure });
@@ -202,7 +211,7 @@ export function insertNoteAt(
   step: number,
   dur: number,
   acc: Accidental | null,
-  opts: { rest?: boolean; dot?: boolean } = {}
+  opts: { rest?: boolean; dot?: boolean; tie?: boolean; slur?: boolean; tuplet?: number; dyn?: string } = {}
 ): { score: ScoreData; cursor: Cursor } {
   const bpm = beatsPerMeasure(score.timeSig ?? [4, 4]);
   const s = cursor.measure * bpm + cursor.beat;
@@ -231,6 +240,10 @@ export function insertNoteAt(
       ...(acc ? { acc } : {}),
       ...(rest ? { rest: true } : {}),
       ...(opts.dot ? { dot: true } : {}),
+      ...(opts.tie ? { tie: true } : {}),
+      ...(opts.slur ? { slur: true } : {}),
+      ...(opts.tuplet ? { tuplet: opts.tuplet } : {}),
+      ...(opts.dyn ? { dyn: opts.dyn } : {}),
     });
     lane.notes.sort((a, b) => a.s - b.s || a.p - b.p);
   }
@@ -363,7 +376,7 @@ export function updateNote(
   lane: number,
   s: number,
   p: number,
-  patch: { d?: number; acc?: Accidental | null; p?: number; lyric?: string | null }
+  patch: { d?: number; acc?: Accidental | null; p?: number; lyric?: string | null; tie?: boolean; slur?: boolean; tuplet?: number | null; dyn?: string | null }
 ): ScoreData {
   const lanes = score.lanes.map((l) => ({ ...l, notes: [...l.notes] }));
   const l = lanes[lane];
@@ -374,6 +387,10 @@ export function updateNote(
       if (patch.acc !== undefined) n.acc = patch.acc ?? undefined;
       if (patch.p !== undefined) n.p = patch.p;
       if (patch.lyric !== undefined) n.lyric = patch.lyric ?? undefined;
+      if (patch.tie !== undefined) n.tie = patch.tie || undefined;
+      if (patch.slur !== undefined) n.slur = patch.slur || undefined;
+      if (patch.tuplet !== undefined) n.tuplet = patch.tuplet ?? undefined;
+      if (patch.dyn !== undefined) n.dyn = patch.dyn ?? undefined;
     }
   }
   return { ...score, lanes };

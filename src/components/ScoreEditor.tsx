@@ -22,6 +22,7 @@ import {
   snapBeat,
   stepToPitch,
   type Cursor,
+  type NotationNote,
 } from "@/lib/scoreNotation";
 import type { Accidental, ScoreData } from "@/lib/score";
 
@@ -59,6 +60,10 @@ export default function ScoreEditor({
   rest,
   dot,
   erase,
+  tie = false,
+  slur = false,
+  tuplet,
+  dyn,
   selected,
   playhead,
   zoom = 1,
@@ -75,6 +80,10 @@ export default function ScoreEditor({
   rest: boolean;
   dot: boolean;
   erase: boolean;
+  tie?: boolean;
+  slur?: boolean;
+  tuplet?: number;
+  dyn?: string;
   selected: NoteSelection | null;
   playhead: number | null; // position absolue en temps, ou null
   perRowOverride?: number; // nb de mesures par ligne (0 = auto)
@@ -141,7 +150,7 @@ export default function ScoreEditor({
       return;
     }
     onSelect(null);
-    const r = insertNoteAt(score, cur, step, dur, rest ? null : acc, { rest, dot });
+    const r = insertNoteAt(score, cur, step, dur, rest ? null : acc, { rest, dot, tie, slur, tuplet, dyn });
     onChange(r.score);
     onCursor(r.cursor);
   };
@@ -256,8 +265,13 @@ function drawScore(
             ctx.font = "11px sans-serif";
             ctx.fillText(note.lyric, x - 8, rowTop + STAFF_H + 16);
           }
+          if (note.dyn) {
+            ctx.font = "italic bold 13px serif";
+            ctx.fillText(note.dyn, x - 6, rowTop + STAFF_H + (note.lyric ? 30 : 16));
+          }
         }
         drawBeams(ctx, positions, rowTop, m.beats);
+        drawTiesAndTuplets(ctx, positions, rowTop);
       });
       const xEnd = x0 + rowMeasures.length * measureW;
       ctx.beginPath();
@@ -385,6 +399,51 @@ function drawBeams(
       ctx.stroke();
     }
     ctx.lineWidth = 1;
+  }
+}
+
+/** Arcs de liaison (tie/slur) + groupes de n-olets avec chiffre au-dessus. */
+function drawTiesAndTuplets(
+  ctx: CanvasRenderingContext2D,
+  positions: { note: NotationNote; x: number }[],
+  rowTop: number
+) {
+  const sorted = [...positions].sort((a, b) => a.note.beat - b.note.beat || a.note.step - b.note.step);
+  const yOf = (n: NotationNote) => rowTop + stepY(n.step);
+  const above = (n: NotationNote) => n.step >= 4;
+  // liaisons : arc vers la note suivante
+  for (let i = 0; i < sorted.length; i++) {
+    const { note, x } = sorted[i];
+    if (!note.tie && !note.slur) continue;
+    const next = sorted[i + 1];
+    if (!next) continue;
+    const x1 = x + 5, y1 = yOf(note) + (above(note) ? -7 : 7);
+    const x2 = next.x - 5, y2 = yOf(next.note) + (above(next.note) ? -7 : 7);
+    const lift = note.slur ? 18 : 10;
+    const my = (above(note) ? Math.min(y1, y2) - lift : Math.max(y1, y2) + lift);
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.quadraticCurveTo((x1 + x2) / 2, my, x2, y2);
+    ctx.stroke();
+  }
+  // n-olets : groupe de notes consécutives avec la même valeur de tuplet
+  let i = 0;
+  while (i < sorted.length) {
+    const t = sorted[i].note.tuplet;
+    if (!t || sorted[i].note.rest) { i++; continue; }
+    let j = i;
+    while (j + 1 < sorted.length && sorted[j + 1].note.tuplet === t && !sorted[j + 1].note.rest) j++;
+    if (j > i) {
+      const x1 = sorted[i].x - 4, x2 = sorted[j].x + 4;
+      const yTop = rowTop - 6;
+      ctx.beginPath();
+      ctx.moveTo(x1, yTop);
+      ctx.quadraticCurveTo((x1 + x2) / 2, yTop - 12, x2, yTop);
+      ctx.stroke();
+      ctx.font = "bold 11px sans-serif";
+      ctx.fillText(String(t), (x1 + x2) / 2 - 3, yTop - 6);
+    }
+    i = j + 1;
   }
 }
 
